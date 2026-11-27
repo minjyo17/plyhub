@@ -2,6 +2,10 @@
 
 // Nakama expects InitModule in the global scope, not an ES module export.
 const InitModule: nkruntime.InitModule = function (_ctx, logger, nk, _initializer) {
+  // Nakama 3.37 verifies Google's signature/issuer/expiry but not our client audience.
+  // Restrict BOTH login and linking before Nakama performs its cryptographic verification.
+  _initializer.registerBeforeAuthenticateGoogle(beforePlayHubGoogleLogin);
+  _initializer.registerBeforeLinkGoogle(beforePlayHubGoogleLink);
   // Idempotent: an existing leaderboard and its scores are kept on restart.
   // Stage 3 will use this ID for the test game's score submission.
   nk.leaderboardCreate(

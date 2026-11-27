@@ -4,6 +4,7 @@ export default defineNuxtConfig({
   devtools: { enabled: false },
   runtimeConfig: {
     public: {
+      googleClientId: '',
       nakamaUrl: 'http://127.0.0.1:7350',
       snakeGameUrl: 'http://127.0.0.1:3318',
       cosmicMergeGameUrl: 'http://127.0.0.1:3319',

@@ -16,6 +16,8 @@ Nuxt 4 + Vue 3 + TypeScript 기반 웹 게임 플랫폼의 기본 프로젝트�
 
 ## 프로젝트 문서
 
+- [S2 Google 인증 설정·로컬 검증](docs/GOOGLE_AUTH_SETUP.md) — Client ID 생성 후 `/dev/google`에서 확인
+
 - [프로젝트 배경과 현재 범위](docs/PROJECT_BACKGROUND.md)
 - [스프린트 작업 계획과 완료 기준](docs/WORK_PLAN.md)
 - [로컬 백엔드 실행·종료·재시작 가이드](docs/LOCAL_BACKEND.md)

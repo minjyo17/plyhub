@@ -12,6 +12,7 @@
     "noEmitOnError": true
   },
   "files": [
+    "src/google-auth.ts",
     "src/main.ts"
   ]
 }

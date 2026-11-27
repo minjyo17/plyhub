@@ -19,6 +19,8 @@ services:
   nakama:
     build:
       context: ./infra/nakama
+    environment:
+      GOOGLE_CLIENT_ID: ${NUXT_PUBLIC_GOOGLE_CLIENT_ID:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -27,7 +29,7 @@ services:
       - -ec
       - |
         /nakama/nakama migrate up --config /nakama/data/local.yml
-        exec /nakama/nakama --config /nakama/data/local.yml
+        exec /nakama/nakama --config /nakama/data/local.yml --runtime.env "GOOGLE_CLIENT_ID=$$GOOGLE_CLIENT_ID"
     ports:
       - "127.0.0.1:${NAKAMA_HTTP_PORT:-7350}:7350"
       - "127.0.0.1:${NAKAMA_CONSOLE_PORT:-7351}:7351"
