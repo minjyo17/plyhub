@@ -16,6 +16,8 @@ Nuxt 4 + Vue 3 + TypeScript 기반 웹 게임 플랫폼의 기본 프로젝트�
 
 ## 프로젝트 문서
 
+- [S2 로그인 유지·탭 로그아웃 동기화](docs/SESSION_RESTORE.md) — 저장 범위와 검증 결과
+
 - [S2 Google 로그인·게스트 연결](docs/GOOGLE_LOGIN.md) — 구현 범위와 실제 계정 검증 순서
 
 - [S2 Google 인증 설정·로컬 검증](docs/GOOGLE_AUTH_SETUP.md) — Client ID 생성 후 `/dev/google`에서 확인

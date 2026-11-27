@@ -41,7 +41,7 @@ async function switchAccount() {
         <button class="ranking-retry" :disabled="busy" @click="close">현재 계정 유지</button>
       </div>
       <p class="login-note">{{ linking ? '다른 PlayHub 계정에 연결되지 않은 Google 계정을 선택해 주세요.' : '게스트 기록은 이 브라우저에 연결됩니다. 나중에 Google을 연결하면 다른 기기에서도 이어갈 수 있어요.' }}</p>
-      <p v-if="!linking" class="login-note">Google 로그인 유지 기능은 준비 중이며, 새로고침 후에는 다시 로그인해야 합니다.</p>
+      <p v-if="!linking" class="login-note">이 탭에서는 새로고침해도 로그인이 유지됩니다. 로그아웃하면 같은 사이트의 다른 탭에도 반영됩니다.</p>
     </div>
   </dialog>
 </template>

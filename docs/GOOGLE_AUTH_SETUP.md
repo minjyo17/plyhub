@@ -100,7 +100,7 @@ Nakama 업그레이드 후 네이티브 audience 제한을 적용할 때 두 경
 - 브라우저 Google 토큰 검증용이므로 `google_auth.credentials_json`/Client Secret은 사용하지 않음.
 - Nakama에서 Google 공개 인증서 엔드포인트로 나가는 HTTPS 통신 필요.
 - 실제 운영 Nakama HTTPS 주소·클라이언트 서버키·CORS 설정은 백엔드 담당 범위.
-- 개발 검증 페이지는 운영에서 열리지 않으며 최종 포털 Google 로그인 UI는 다음 단계에서 구현.
+- 개발 검증 페이지는 운영에서 열리지 않는다. 포털 Google 로그인과 탭 세션 복원은 구현되어 있으며 운영 환경에서 별도 검증한다.
 
 ## 참고
 

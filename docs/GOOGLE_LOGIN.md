@@ -11,18 +11,13 @@
 - 공개 게임 SDK는 여전히 사용자 ID와 표시 이름만 받는다. Google ID token, Nakama token, 이메일은 전달하지 않는다.
 - 포털 헤더는 Nakama 계정의 `display_name`을 `profileName`으로 읽어 표시한다. Google 인증 시 가져온 이름이 없으면 기존 `username`을 표시한다. 게임 SDK/랭킹의 `displayName`은 기존 username을 유지하며, 공개 닉네임 설정은 4단계다. Google 이름 변경을 실시간 동기화하는 기능은 아니다.
 
-## 3단계와의 경계
+## 로그인 유지 (3단계 구현)
 
-현재 Google/Nakama 토큰은 메모리에만 저장한다. **Google 로그인 후 새로고침하면 다시 로그인해야 한다.**
-localStorage의 `playhub.auth-choice.v1:<Nakama origin>`은 마지막 로그인 선택(device/google/signed-out)만 저장한다.
-이 값을 사용해 Google 로그인 후 새로고침하거나 재방문했을 때 예전 게스트로 자동 로그인되는 것을 방지한다.
-같은 브라우저의 이전 게스트 UUID는 보존되며, 사용자가 명시적으로 게스트로 시작하면 다시 사용한다.
-Google 로그인 후 브라우저를 닫았다 열어도 Google 선택값이 남으므로 이전 게스트로 자동 전환하지 않는다.
-기존 게스트 기기 인증으로 Google에 연결한 계정은 원래 게스트 UUID로 같은 계정을 복원할 수 있다.
-
-Google 세션은 실행 중 refresh하며, refresh 불가/거부 시 재로그인을 요구한다. Google 세션을 device 인증으로 대체하지 않는다.
-로그아웃은 SDK를 즉시 무효화하고 해당 Nakama 세션을 종료한다. 네트워크 실패 시 브라우저 로그아웃은 유지하고 서버 종료 미확인을 안내한다.
-새로고침 복원용 sessionStorage 토큰 저장, 여러 탭 상태 동기화, 상세 프로필/닉네임 UI는 후속 단계다.
+현재 Nakama 세션·갱신 토큰을 `sessionStorage`에 보관하여 같은 탭의 새로고침에서 복원한다.
+Google ID 토큰은 저장하지 않으며, 저장된 세션은 Nakama 계정 조회로 검증한 후 로그인 상태로 표시한다.
+만료·폐기·손상된 세션은 재로그인을 안내하고, Google 계정을 이전 게스트로 자동 전환하지 않는다.
+로그아웃은 같은 원본의 다른 탭에도 반영된다. 상세 범위와 검증 결과는 [로그인 유지 문서](SESSION_RESTORE.md)를 참고한다.
+공개 닉네임과 운영 배포 검증은 후속 단계다.
 
 ## 검증 순서
 

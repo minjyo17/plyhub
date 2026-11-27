@@ -1,4 +1,6 @@
-import { Client, type LeaderboardRecord, type Session } from '@heroiclabs/nakama-js'
+import { Client, type LeaderboardRecord, Session } from '@heroiclabs/nakama-js'
+
+import type { SessionPersistence } from './session-store.ts'
 
 export type GuestUser = { userId: string; displayName: string }
 export type PlayHubUser = GuestUser & { profileName: string; googleLinked: boolean; authMethod: 'device' | 'google' }
@@ -62,8 +64,8 @@ function mapRecord(record: LeaderboardRecord): RankEntry {
   }
 }
 
-// One SDK per portal identity. Tokens stay in memory; step 3 adds tab session restore.
-export function createPlayHubSdk(options: ConnectionOptions, storage: GuestStorage, onSessionExpired?: () => void) {
+// One SDK per portal identity, with optional persistence scoped to the current tab.
+export function createPlayHubSdk(options: ConnectionOptions, storage: GuestStorage, onSessionExpired?: () => void, persistence?: SessionPersistence) {
   const url = new URL(options.url)
   if (!['http:', 'https:'].includes(url.protocol) || url.pathname !== '/' || url.search || url.hash || url.username || url.password) {
     throw new Error('Nakama URL must be an HTTP(S) origin')
@@ -76,12 +78,20 @@ export function createPlayHubSdk(options: ConnectionOptions, storage: GuestStora
   let revision = 0
   let disposed = false
   let renewing: Promise<Session> | null = null
+  let restoring = false
+  function clearSaved() { persistence?.clear() }
+  function persist() {
+    if (!session) return
+    try { persistence?.write({ token: session.token, refreshToken: session.refresh_token || '', authMethod: method }) }
+    catch { throw new AuthError('SESSION_STORAGE_FAILED', '로그인 정보를 저장하지 못했습니다. 브라우저 저장소를 허용한 뒤 다시 로그인해 주세요.') }
+  }
 
   function current(expected: number) {
-    if (disposed || expected !== revision) throw new AuthError('STALE_SESSION', '로그인 상태가 변경됐습니다. 다시 시도해 주세요.')
+    if (disposed || expected !== revision || (persistence && !persistence.isCurrent())) throw new AuthError('STALE_SESSION', '로그인 상태가 변경됐습니다. 다시 시도해 주세요.')
   }
   function expired(): never {
     session = null; revision++
+    clearSaved()
     onSessionExpired?.()
     throw new AuthError('SESSION_EXPIRED', '로그인이 만료됐습니다. 다시 로그인해 주세요.')
   }
@@ -112,11 +122,17 @@ export function createPlayHubSdk(options: ConnectionOptions, storage: GuestStora
   }
   async function authenticateDevice(create: boolean, expected: number) {
     current(expected)
+    const hadSession = Boolean(session)
     const id = getDevice()
     const next = await client.authenticateDevice(id, create, `guest_${id.replaceAll('-', '').slice(0, 16)}`)
-    current(expected)
+    try { current(expected) }
+    catch (error) {
+      try { await client.sessionLogout(next, next.token, next.refresh_token || '') } catch { /* No credential logging. */ }
+      throw error
+    }
     if (session?.user_id && next.user_id !== session.user_id) return expired()
     session = next
+    if (hadSession && !restoring) persist()
     return next
   }
   async function renew(expected: number, rejected?: Session): Promise<Session> {
@@ -127,12 +143,14 @@ export function createPlayHubSdk(options: ConnectionOptions, storage: GuestStora
     if (renewing) return renewing
     renewing = (async () => {
       const old = session!
+      const expectedUserId = old.user_id
       if (old.refresh_token && !old.isrefreshexpired(Date.now() / 1000 + 60)) {
         try {
           const next = await client.sessionRefresh(old)
           current(expected)
-          if (next.user_id !== old.user_id) return expired()
+          if (next.user_id !== expectedUserId) return expired()
           session = next
+          if (!restoring) persist()
           return next
         } catch (error) {
           current(expected)
@@ -140,7 +158,7 @@ export function createPlayHubSdk(options: ConnectionOptions, storage: GuestStora
         }
       }
       // Never use a device belonging to a different guest after a Google session expires.
-      if (method === 'google') return expired()
+      if (method === 'google' || restoring) return expired()
       return authenticateDevice(false, expected)
     })()
     try { return await renewing } finally { renewing = null }
@@ -159,7 +177,7 @@ export function createPlayHubSdk(options: ConnectionOptions, storage: GuestStora
       current(expected)
       if (statusOf(error) !== 401) throw error
       // Retry exactly once for a rejected session, never for ambiguous network writes.
-      const retrySession = method === 'device' ? await authenticateDevice(false, expected) : await renew(expected, active)
+      const retrySession = method === 'device' && !restoring ? await authenticateDevice(false, expected) : await renew(expected, active)
       current(expected)
       try {
         const result = await request(retrySession)
@@ -167,7 +185,7 @@ export function createPlayHubSdk(options: ConnectionOptions, storage: GuestStora
         return result
       } catch (retryError) {
         current(expected)
-        if (method === 'google' && statusOf(retryError) === 401) return expired()
+        if ((method === 'google' || restoring) && statusOf(retryError) === 401) return expired()
         throw retryError
       }
     }
@@ -179,6 +197,37 @@ export function createPlayHubSdk(options: ConnectionOptions, storage: GuestStora
   }
   return {
     hasGuest: () => Boolean(readDevice()),
+    async restoreSession(): Promise<PlayHubUser | null> {
+      current(revision)
+      if (session) throw new AuthError('ALREADY_SIGNED_IN', '이미 로그인되어 있습니다.')
+      let saved
+      try { saved = persistence?.read() }
+      catch { throw new AuthError('SESSION_INVALID', '저장된 로그인 정보를 읽지 못했습니다. 다시 로그인해 주세요.') }
+      if (!saved) return null
+      try {
+        session = Session.restore(saved.token, saved.refreshToken)
+        if (!session.user_id || !Number.isFinite(session.expires_at) ||
+          (saved.refreshToken && !Number.isFinite(session.refresh_expires_at))) throw new Error('Invalid session')
+      } catch {
+        session = null; clearSaved()
+        throw new AuthError('SESSION_INVALID', '저장된 로그인 정보가 유효하지 않습니다. 다시 로그인해 주세요.')
+      }
+      const expected = revision
+      method = saved.authMethod; restoring = true
+      try {
+        // Decoding a JWT is not verification: confirm the account with Nakama before displaying it.
+        const player = await authenticated(active => profile(active, method))
+        current(expected)
+        if (method === 'google' && !player.googleLinked) throw new AuthError('ACCOUNT_MISMATCH', 'Google 계정 연결을 확인하지 못했습니다. 다시 로그인해 주세요.')
+        persist()
+        return player
+      } catch (error) {
+        session = null
+        // Preserve the saved session on temporary network/server failure so reload can retry.
+        if (error instanceof AuthError || statusOf(error) === 401 || statusOf(error) === 403) clearSaved()
+        throw error
+      } finally { restoring = false }
+    },
     async loginGuest(): Promise<PlayHubUser> {
       current(revision)
       if (session) throw new AuthError('ALREADY_SIGNED_IN', '다른 계정으로 시작하려면 먼저 로그아웃해 주세요.')
@@ -186,9 +235,13 @@ export function createPlayHubSdk(options: ConnectionOptions, storage: GuestStora
       const active = await authenticateDevice(true, expected)
       try {
         const player = await profile(active, 'device')
-        current(expected); method = 'device'
+        current(expected); method = 'device'; persist()
         return player
-      } catch (error) { if (expected === revision) session = null; throw error }
+      } catch (error) {
+        if (expected === revision) { session = null; clearSaved() }
+        try { await client.sessionLogout(active, active.token, active.refresh_token || '') } catch { /* No credential logging. */ }
+        throw error
+      }
     },
     async loginGoogle(credential: string): Promise<PlayHubUser> {
       current(revision)
@@ -200,9 +253,10 @@ export function createPlayHubSdk(options: ConnectionOptions, storage: GuestStora
         const player = await profile(candidate, 'google')
         current(expected)
         if (!player.googleLinked) throw new AuthError('GOOGLE_NOT_LINKED', 'Google 계정 연결을 확인하지 못했습니다.')
-        session = candidate; method = 'google'
+        session = candidate; method = 'google'; persist()
         return player
       } catch (error) {
+        if (expected === revision) { session = null; clearSaved() }
         // Authentication may have succeeded before the view was disposed. Close that session too.
         try { await client.sessionLogout(candidate, candidate.token, candidate.refresh_token || '') } catch { /* No credential logging. */ }
         throw error
@@ -229,7 +283,8 @@ export function createPlayHubSdk(options: ConnectionOptions, storage: GuestStora
     async logout(): Promise<void> {
       const old = session
       disposed = true; revision++; session = null
-      if (old) await client.sessionLogout(old, old.token, old.refresh_token || '')
+      try { clearSaved() }
+      finally { if (old) await client.sessionLogout(old, old.token, old.refresh_token || '') }
     },
     dispose() { disposed = true; revision++; session = null },
     async submitScore(gameId: string, score: number): Promise<void> {
