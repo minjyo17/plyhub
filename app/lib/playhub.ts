@@ -1,6 +1,7 @@
 import { Client, type LeaderboardRecord, type Session } from '@heroiclabs/nakama-js'
 
 export type GuestUser = { userId: string; displayName: string }
+export type PlayHubUser = GuestUser & { profileName: string; googleLinked: boolean; authMethod: 'device' | 'google' }
 export type RankEntry = GuestUser & { rank: number; score: number }
 export type Ranking = { records: RankEntry[]; myRecord: RankEntry | null }
 export type ConnectionOptions = { url: string; serverKey: string }
@@ -20,23 +21,34 @@ export function validateScore(score: number) {
   }
 }
 
-function statusOf(error: unknown): number | undefined {
+export function statusOf(error: unknown): number | undefined {
   if (typeof error !== 'object' || error === null) return undefined
   if ('status' in error && typeof error.status === 'number') return error.status
   if ('statusCode' in error && typeof error.statusCode === 'number') return error.statusCode
 }
 
 export function describeError(error: unknown): string {
-  if (error instanceof GuestStorageError) return error.message
+  if (error instanceof GuestStorageError || error instanceof AuthError) return error.message
   const status = statusOf(error)
-  if (status === 401) return '인증을 확인하지 못했습니다. 같은 게스트로 다시 연결해 주세요.'
+  if (status === 401) return '로그인이 만료됐습니다. 다시 로그인해 주세요.'
   if (status === 403) return '요청 권한이 없습니다. 계정과 서버 설정을 확인해 주세요.'
   if (status === 404) return '리더보드를 찾을 수 없습니다. 백엔드 초기화 상태를 확인해 주세요.'
   if (status === 429) return '요청이 많습니다. 잠시 후 다시 시도해 주세요.'
-  return '서버에 연결하지 못했습니다. Docker와 Nakama 실행 상태를 확인한 뒤 다시 시도해 주세요.'
+  return '서버 응답을 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.'
 }
 
 class GuestStorageError extends Error {}
+export class AuthError extends Error {
+  code: string
+  constructor(code: string, message: string) { super(message); this.code = code; this.name = 'AuthError' }
+}
+export function describeGoogleError(error: unknown): string {
+  if (error instanceof AuthError) return error.message
+  if (statusOf(error) === 409) return '이미 다른 PlayHub 계정에 연결된 Google 계정입니다. 현재 게스트와 기록은 유지됩니다.'
+  if (statusOf(error) === 401) return 'Google 인증을 확인하지 못했습니다. Google 버튼에서 다시 인증해 주세요.'
+  if (statusOf(error) === 400) return 'Google 인증 설정을 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.'
+  return describeError(error)
+}
 
 function mapRecord(record: LeaderboardRecord): RankEntry {
   if (!record.owner_id || !Number.isSafeInteger(record.score) || !record.rank || record.rank < 1) {
@@ -50,8 +62,8 @@ function mapRecord(record: LeaderboardRecord): RankEntry {
   }
 }
 
-// One SDK instance per mounted browser view. No server-global sessions or stored JWTs.
-export function createPlayHubSdk(options: ConnectionOptions, storage: GuestStorage) {
+// One SDK per portal identity. Tokens stay in memory; step 3 adds tab session restore.
+export function createPlayHubSdk(options: ConnectionOptions, storage: GuestStorage, onSessionExpired?: () => void) {
   const url = new URL(options.url)
   if (!['http:', 'https:'].includes(url.protocol) || url.pathname !== '/' || url.search || url.hash || url.username || url.password) {
     throw new Error('Nakama URL must be an HTTP(S) origin')
@@ -60,75 +72,166 @@ export function createPlayHubSdk(options: ConnectionOptions, storage: GuestStora
   const storageKey = `playhub.guest.v1:${url.origin}`
   let session: Session | null = null
   let deviceId: string | null = null
+  let method: 'device' | 'google' = 'device'
+  let revision = 0
+  let disposed = false
+  let renewing: Promise<Session> | null = null
 
+  function current(expected: number) {
+    if (disposed || expected !== revision) throw new AuthError('STALE_SESSION', '로그인 상태가 변경됐습니다. 다시 시도해 주세요.')
+  }
+  function expired(): never {
+    session = null; revision++
+    onSessionExpired?.()
+    throw new AuthError('SESSION_EXPIRED', '로그인이 만료됐습니다. 다시 로그인해 주세요.')
+  }
   function readDevice() {
     try {
       const id = storage.getItem(storageKey)
-      if (id && !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
-        throw new Error('Invalid guest ID')
-      }
+      if (id && !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) throw new Error('Invalid guest ID')
       return id
-    } catch {
-      throw new GuestStorageError('게스트 정보를 읽지 못했습니다. 브라우저의 사이트 저장소 설정을 확인해 주세요.')
-    }
+    } catch { throw new GuestStorageError('게스트 정보를 읽지 못했습니다. 브라우저의 사이트 저장소 설정을 확인해 주세요.') }
   }
-
   function getDevice() {
     if (deviceId) return deviceId
     deviceId = readDevice()
     if (!deviceId) {
       const id = crypto.randomUUID()
-      // Persist before creating a server account so a retry can reuse this identity.
-      try { storage.setItem(storageKey, id) } catch {
-        throw new GuestStorageError('게스트 정보를 저장하지 못했습니다. 사이트 저장소를 허용한 뒤 다시 시도해 주세요.')
-      }
+      try { storage.setItem(storageKey, id) } catch { throw new GuestStorageError('게스트 정보를 저장하지 못했습니다. 사이트 저장소를 허용한 뒤 다시 시도해 주세요.') }
       deviceId = id
     }
     return deviceId
   }
-
-  async function authenticate(create: boolean) {
+  async function profile(active: Session, authMethod: 'device' | 'google'): Promise<PlayHubUser> {
+    const account = await client.getAccount(active)
+    if (!active.user_id || account.user?.id !== active.user_id) throw new AuthError('ACCOUNT_MISMATCH', '계정 정보를 확인하지 못했습니다. 다시 로그인해 주세요.')
+    const displayName = account.user.username || active.username || '플레이어'
+    // Account name is for the portal header; games and rankings keep the public username.
+    const profileName = account.user.display_name?.trim() || displayName
+    return { userId: active.user_id, displayName, profileName, googleLinked: Boolean(account.user.google_id), authMethod }
+  }
+  async function authenticateDevice(create: boolean, expected: number) {
+    current(expected)
     const id = getDevice()
-    session = await client.authenticateDevice(id, create, `guest_${id.replaceAll('-', '').slice(0, 16)}`)
-    return session
+    const next = await client.authenticateDevice(id, create, `guest_${id.replaceAll('-', '').slice(0, 16)}`)
+    current(expected)
+    if (session?.user_id && next.user_id !== session.user_id) return expired()
+    session = next
+    return next
   }
-
-  async function ensureSession() {
-    if (!session) throw new Error('Login required')
-    if (session.isexpired(Date.now() / 1000 + 60)) {
-      if (!session.refresh_token || session.isrefreshexpired(Date.now() / 1000 + 60)) {
-        return authenticate(false)
+  async function renew(expected: number, rejected?: Session): Promise<Session> {
+    current(expected)
+    if (!session) return expired()
+    // A concurrent request may already have refreshed this session.
+    if (rejected && rejected !== session) return session
+    if (renewing) return renewing
+    renewing = (async () => {
+      const old = session!
+      if (old.refresh_token && !old.isrefreshexpired(Date.now() / 1000 + 60)) {
+        try {
+          const next = await client.sessionRefresh(old)
+          current(expected)
+          if (next.user_id !== old.user_id) return expired()
+          session = next
+          return next
+        } catch (error) {
+          current(expected)
+          if (statusOf(error) !== 401) throw error
+        }
       }
-      try { session = await client.sessionRefresh(session) } catch (error) {
-        if (statusOf(error) !== 401) throw error
-        return authenticate(false)
-      }
-    }
-    return session
+      // Never use a device belonging to a different guest after a Google session expires.
+      if (method === 'google') return expired()
+      return authenticateDevice(false, expected)
+    })()
+    try { return await renewing } finally { renewing = null }
   }
-
   async function authenticated<T>(request: (active: Session) => Promise<T>): Promise<T> {
-    const active = await ensureSession()
-    try { return await request(active) } catch (error) {
-      // Retry once only for rejected authentication. Never retry ambiguous network writes.
+    const expected = revision
+    current(expected)
+    if (!session) throw new AuthError('LOGIN_REQUIRED', '먼저 로그인해 주세요.')
+    const active = session.isexpired(Date.now() / 1000 + 60) ? await renew(expected) : session
+    current(expected)
+    try {
+      const result = await request(active)
+      current(expected)
+      return result
+    } catch (error) {
+      current(expected)
       if (statusOf(error) !== 401) throw error
-      return request(await authenticate(false))
+      // Retry exactly once for a rejected session, never for ambiguous network writes.
+      const retrySession = method === 'device' ? await authenticateDevice(false, expected) : await renew(expected, active)
+      current(expected)
+      try {
+        const result = await request(retrySession)
+        current(expected)
+        return result
+      } catch (retryError) {
+        current(expected)
+        if (method === 'google' && statusOf(retryError) === 401) return expired()
+        throw retryError
+      }
     }
   }
-
   function leaderboardFor(gameId: string) {
     const id = LEADERBOARDS[gameId]
     if (!id) throw new Error('Unknown game')
     return id
   }
-
   return {
     hasGuest: () => Boolean(readDevice()),
-    async loginGuest(): Promise<GuestUser> {
-      const active = await authenticate(true)
-      if (!active.user_id) throw new Error('Missing user ID')
-      return { userId: active.user_id, displayName: active.username || '게스트' }
+    async loginGuest(): Promise<PlayHubUser> {
+      current(revision)
+      if (session) throw new AuthError('ALREADY_SIGNED_IN', '다른 계정으로 시작하려면 먼저 로그아웃해 주세요.')
+      const expected = revision
+      const active = await authenticateDevice(true, expected)
+      try {
+        const player = await profile(active, 'device')
+        current(expected); method = 'device'
+        return player
+      } catch (error) { if (expected === revision) session = null; throw error }
     },
+    async loginGoogle(credential: string): Promise<PlayHubUser> {
+      current(revision)
+      if (session) throw new AuthError('LINK_REQUIRED', '현재 게스트의 기록을 유지하려면 Google 계정 연결을 사용해 주세요.')
+      const expected = revision
+      const candidate = await client.authenticateGoogle(credential, true)
+      try {
+        current(expected)
+        const player = await profile(candidate, 'google')
+        current(expected)
+        if (!player.googleLinked) throw new AuthError('GOOGLE_NOT_LINKED', 'Google 계정 연결을 확인하지 못했습니다.')
+        session = candidate; method = 'google'
+        return player
+      } catch (error) {
+        // Authentication may have succeeded before the view was disposed. Close that session too.
+        try { await client.sessionLogout(candidate, candidate.token, candidate.refresh_token || '') } catch { /* No credential logging. */ }
+        throw error
+      }
+    },
+    async linkGoogle(credential: string): Promise<PlayHubUser> {
+      // A link is a write: resolve/refresh the session first, then send it exactly once.
+      const expected = revision
+      const { active, before } = await authenticated(async active => ({ active, before: await profile(active, method) }))
+      current(expected)
+      if (before.googleLinked) throw new AuthError('ALREADY_LINKED', '이 PlayHub 계정에는 이미 Google 계정이 연결되어 있습니다.')
+      try { await client.linkGoogle(active, { token: credential }) }
+      catch (error) {
+        current(expected)
+        if (statusOf(error) === 409) throw new AuthError('GOOGLE_CONFLICT', describeGoogleError(error))
+        throw new AuthError('GOOGLE_LINK_FAILED', 'Google 연결을 완료했는지 확인하지 못했습니다. 현재 계정은 유지됩니다. 다시 로그인해 연결 상태를 확인해 주세요.')
+      }
+      current(expected)
+      // Reading profile may refresh authentication, but must never resend linkGoogle.
+      const after = await authenticated(active => profile(active, method))
+      if (!after.googleLinked || after.userId !== before.userId) throw new AuthError('GOOGLE_LINK_UNCONFIRMED', '계정 연결 결과를 확인하지 못했습니다. 다시 로그인해 확인해 주세요.')
+      return after
+    },
+    async logout(): Promise<void> {
+      const old = session
+      disposed = true; revision++; session = null
+      if (old) await client.sessionLogout(old, old.token, old.refresh_token || '')
+    },
+    dispose() { disposed = true; revision++; session = null },
     async submitScore(gameId: string, score: number): Promise<void> {
       validateScore(score)
       const leaderboardId = leaderboardFor(gameId)

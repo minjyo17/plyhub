@@ -1,27 +1,47 @@
 <script setup lang="ts">
-const { user, busy, error, login, loginOpen, afterLogin } = usePlayHub()
+const { user, busy, error, errorCode, login, loginGoogle, linkGoogle, logout, clearError, loginOpen, afterLogin } = usePlayHub()
 const dialog = ref<HTMLDialogElement | null>(null)
+const linking = computed(() => !!user.value && !user.value.googleLinked)
 watch(loginOpen, open => { if (open) dialog.value?.showModal(); else dialog.value?.close() })
-function close() { loginOpen.value = false; afterLogin.value = null }
-async function signIn() {
-  const player = await login()
+function close() { if (busy.value) return; loginOpen.value = false; afterLogin.value = null }
+function cancel(event: Event) { if (busy.value) { event.preventDefault(); return }; close() }
+async function finish(player: unknown) {
   if (!player || !loginOpen.value) return
   const destination = afterLogin.value
   close()
   if (destination) await navigateTo(destination)
 }
+async function signInGuest() { await finish(await login()) }
+async function signInGoogle(credential: string) {
+  if (!loginOpen.value || busy.value) return
+  await finish(await (linking.value ? linkGoogle(credential) : loginGoogle(credential)))
+}
+async function switchAccount() {
+  await logout()
+  if (!user.value && !error.value) clearError()
+}
 </script>
 <template>
-  <dialog ref="dialog" class="login-dialog" aria-labelledby="login-title" @cancel="close" @close="close" @click="event => { if (event.target === dialog) close() }">
+  <dialog ref="dialog" class="login-dialog" aria-labelledby="login-title" @cancel="cancel" @close="close" @click="event => { if (event.target === dialog) close() }">
     <div class="login-content">
-      <button class="dialog-close" aria-label="로그인 창 닫기" @click="close">×</button>
+      <button class="dialog-close" aria-label="로그인 창 닫기" :disabled="busy" @click="close">×</button>
       <span class="login-symbol" aria-hidden="true">P<span>↗</span></span>
       <p class="eyebrow">WELCOME TO PLAYHUB</p>
-      <h2 id="login-title">나의 다음 기록을 위해.</h2>
-      <p class="login-copy">게스트로 로그인하고 게임을 즐겨보세요.<br>최고 점수와 순위를 함께 기록해 드려요.</p>
-      <button class="hub-button hub-button-dark" :disabled="busy || !!user" @click="signIn">{{ busy ? '로그인 중…' : '게스트로 로그인' }} <span aria-hidden="true">→</span></button>
+      <h2 id="login-title">{{ linking ? '내 기록, Google로 이어가세요.' : '나의 다음 기록을 위해.' }}</h2>
+      <p class="login-copy">{{ linking ? '지금 게스트 계정에 Google을 연결합니다. 기존 점수와 순위는 그대로 유지돼요.' : 'Google 계정으로 기록을 이어가거나, 게스트로 가볍게 시작하세요.' }}</p>
+      <GoogleSignInButton v-if="loginOpen && (!user || linking)" :key="user?.userId || 'sign-in'" :disabled="busy" @credential="signInGoogle" />
+      <template v-if="!user">
+        <p class="login-divider">또는</p>
+        <button class="hub-button hub-button-outline" :disabled="busy" @click="signInGuest">게스트로 시작 <span aria-hidden="true">→</span></button>
+      </template>
       <p v-if="error" class="feedback error" role="alert">{{ error }}</p>
-      <p class="login-note">별도 가입 없이 시작할 수 있어요. 같은 브라우저에서는 이전 기록을 이어갑니다. 사이트 데이터를 삭제하면 게스트 계정을 복구할 수 없습니다.</p>
+      <div v-if="linking && errorCode === 'GOOGLE_CONFLICT'" class="conflict-actions">
+        <p>기존 Google 계정으로 이동하면 현재 게스트 기록은 합쳐지지 않습니다. 진행 중인 게임도 종료돼요.</p>
+        <button class="hub-button hub-button-outline" :disabled="busy" @click="switchAccount">로그아웃하고 Google로 로그인</button>
+        <button class="ranking-retry" :disabled="busy" @click="close">현재 계정 유지</button>
+      </div>
+      <p class="login-note">{{ linking ? '다른 PlayHub 계정에 연결되지 않은 Google 계정을 선택해 주세요.' : '게스트 기록은 이 브라우저에 연결됩니다. 나중에 Google을 연결하면 다른 기기에서도 이어갈 수 있어요.' }}</p>
+      <p v-if="!linking" class="login-note">Google 로그인 유지 기능은 준비 중이며, 새로고침 후에는 다시 로그인해야 합니다.</p>
     </div>
   </dialog>
 </template>
@@ -36,4 +56,7 @@ async function signIn() {
 .login-copy { font-size:14px; color:#677166; line-height:1.9; margin:18px 0 26px; }
 .login-content .hub-button { width:100%; }
 .login-note { color:#899085; font-size:12px; line-height:1.8; margin-top:20px; }
+.login-divider { color:#899085; font-size:12px; margin:14px 0; }
+.conflict-actions { margin-top:16px; padding:14px; background:#f5f6f1; border-radius:12px; font-size:12px; line-height:1.7; }
+.conflict-actions .hub-button { margin:12px 0; font-size:12px; }
 </style>

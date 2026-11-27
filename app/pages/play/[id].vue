@@ -58,7 +58,7 @@ function launch() {
   } catch { connectionError.value = '게임을 열지 못했어요. 잠시 후 다시 시도해 주세요.' }
 }
 onMounted(launch)
-watch([user, () => route.params.id], () => { if (import.meta.client) launch() })
+watch([() => user.value?.userId, () => route.params.id], () => { if (import.meta.client) launch() })
 onBeforeUnmount(() => { clearTimeout(connectTimer); disposeBridge?.(); stopResize?.() })
 </script>
 <template>

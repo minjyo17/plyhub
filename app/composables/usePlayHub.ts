@@ -4,7 +4,7 @@ export function usePlayHub() {
   const afterLogin = useState<string | null>('playhub-after-login', () => null)
   function openLogin(destination: string | null = null) {
     afterLogin.value = destination
-    auth.error.value = ''
+    auth.clearError()
     loginOpen.value = true
   }
   return { ...auth, loginOpen, afterLogin, openLogin }
