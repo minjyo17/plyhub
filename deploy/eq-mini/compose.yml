@@ -59,7 +59,8 @@ services:
       postgres:
         condition: service_healthy
     # API·WebSocket(7350)과 콘솔(7351)은 호스트 루프백에만 연다. gRPC(7349)는 열지 않는다.
-    # 외부 공개는 7350만 Tailscale Funnel 등 프록시로 연결한다. 7351은 SSH 터널로만 쓴다.
+    # 외부 공개는 아래 cloudflared 터널이 edge 네트워크로 nakama:7350/7351에 직접 붙는다(호스트 포트 불필요).
+    # 콘솔(7351)은 Cloudflare Access로 보호한다. SSH 터널로 127.0.0.1:7351에 붙는 방법도 그대로 쓸 수 있다.
     ports:
       - "127.0.0.1:7350:7350"
       - "127.0.0.1:7351:7351"
@@ -74,6 +75,20 @@ services:
       timeout: 5s
       retries: 10
       start_period: 30s
+  cloudflared:
+    image: docker.io/cloudflare/cloudflared:2026.11.2
+    restart: always
+    command: tunnel --no-autoupdate run
+    environment:
+      # Cloudflare Zero Trust에서 만든 터널 토큰. .env에 수동으로 넣는다(init-env.sh가 만들지 않는다).
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?.env에 TUNNEL_TOKEN이 없습니다}
+    depends_on:
+      nakama:
+        condition: service_healthy
+    # nakama와 같은 edge 네트워크만 쓴다. 호스트 포트를 열지 않는다.
+    networks: [edge]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
 networks:
   db:
     internal: true
