@@ -59,7 +59,7 @@ npm run dev
 
 Node 22.22.3으로 `npm ci`, `npm run typecheck`, `npm run build`도 실행할 수 있습니다.
 
-## 운영 게임 주소
+## 운영 연결 설정
 
 운영 빌드에서는 다음 주소를 기본으로 사용합니다. `npm run dev`에서는 기존 로컬 게임 주소를 사용합니다.
 
@@ -67,8 +67,16 @@ Node 22.22.3으로 `npm ci`, `npm run typecheck`, `npm run build`도 실행할 �
 | --- | --- | --- |
 | 스네이크 | https://plyhub-gh71.vercel.app | `NUXT_PUBLIC_SNAKE_GAME_URL` |
 | 코스믹 머지 | https://plyhub-hssa.vercel.app | `NUXT_PUBLIC_COSMIC_MERGE_GAME_URL` |
+| 멍타리 | https://mungtari.vercel.app | `NUXT_PUBLIC_MUNGTARI_GAME_URL` |
 
 Vercel에 위 환경변수가 설정되어 있으면 코드의 기본값보다 우선합니다. 기존 값이 로컬 주소라면 운영 주소로 바꾸거나 해당 환경변수를 제거한 뒤 포털을 재배포하세요.
+
+운영 Nakama 기본 주소는 `https://nakama.younho9.dev`이며 `NUXT_PUBLIC_NAKAMA_URL`로 변경할 수 있습니다.
+운영 Google Client ID 기본값은 `200474234889-eek5rbnd598i736q6ep0oovesun4293s.apps.googleusercontent.com`이며 `NUXT_PUBLIC_GOOGLE_CLIENT_ID`로 변경할 수 있습니다. Client ID는 공개 식별자입니다.
+`NUXT_PUBLIC_NAKAMA_SERVER_KEY`는 서버 담당자가 제공한 값으로 Vercel Production 환경변수에 별도 설정해야 합니다. 로컬 기본 키는 운영 서버 키가 아닙니다.
+Google Cloud OAuth 웹 클라이언트의 승인된 JavaScript 원본에는 `https://plyhub.vercel.app`이 등록되어 있어야 합니다.
+
+서버 담당자는 최신 `infra/nakama` 런타임 빌드의 `index.js`를 운영 modules 디렉터리에 배포하고, Nakama 설정의 `runtime.js_entrypoint: index.js` 및 `runtime.env`의 `GOOGLE_CLIENT_ID`를 위 Client ID와 동일하게 지정해야 합니다. 현재 `deploy/eq-mini/compose.yml`에는 이 두 런타임 설정이 없으므로 실제 운영 설정에 반영되었는지 별도 확인이 필요합니다.
 
 ## 로컬 백엔드
 

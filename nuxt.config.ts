@@ -5,8 +5,11 @@ export default defineNuxtConfig({
   $production: {
     runtimeConfig: {
       public: {
+        googleClientId: '200474234889-eek5rbnd598i736q6ep0oovesun4293s.apps.googleusercontent.com',
+        nakamaUrl: 'https://nakama.younho9.dev',
         snakeGameUrl: 'https://plyhub-gh71.vercel.app',
         cosmicMergeGameUrl: 'https://plyhub-hssa.vercel.app',
+        mungtariGameUrl: 'https://mungtari.vercel.app',
       },
     },
   },
