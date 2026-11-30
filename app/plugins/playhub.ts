@@ -79,6 +79,18 @@ export default defineNuxtPlugin(nuxtApp => {
       return player
     }, true)
   }
+  function refreshProfile() {
+    if (!user.value) return Promise.resolve(null)
+    return run(() => client().getProfile())
+  }
+  function updateNickname(nickname: string) {
+    if (!user.value) return Promise.resolve(null)
+    return run(async () => {
+      const player = await client().updateNickname(nickname)
+      notice.value = '공개 닉네임을 저장했습니다. 게임과 랭킹에 새 이름이 표시됩니다.'
+      return player
+    })
+  }
   async function signOut(broadcast: boolean) {
     if (signingOut) return
     signingOut = true; generation++; busy.value = true; clearError()
@@ -147,5 +159,5 @@ export default defineNuxtPlugin(nuxtApp => {
       sdk?.dispose()
     })
   }
-  return { provide: { playhub: { user, busy, error, errorCode, notice, ready, login, loginGoogle, linkGoogle, logout, client, clearError } } }
+  return { provide: { playhub: { user, busy, error, errorCode, notice, ready, login, loginGoogle, linkGoogle, logout, client, clearError, refreshProfile, updateNickname } } }
 })

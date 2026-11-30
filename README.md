@@ -7,6 +7,7 @@ Nuxt 4 + Vue 3 + TypeScript 기반 웹 게임 플랫폼의 기본 프로젝트�
 
 - `/`: 게임 목록·검색과 로그인
 - `/games/snake`: 게임 소개·플레이 버튼·랭킹
+- `/profile`: 계정 이름 확인·공개 닉네임 설정
 - `/dev/test`: 개발용 수동 점수 테스트
 - `/play/snake`: 별도 주소의 스네이크 게임 실행·실제 랭킹
 - `/sdk`: 기존 Nakama 구조 도식, 플랫폼 개발 작업 1~4, 권장 샘플 게임 위치
@@ -15,6 +16,8 @@ Nuxt 4 + Vue 3 + TypeScript 기반 웹 게임 플랫폼의 기본 프로젝트�
 공개 SDK는 `packages/game-sdk/`, 독립 샘플은 `examples/games/sdk-demo/`에 있습니다. 로컬 npm 패키지로 연결하며 레지스트리에 게시하지 않았습니다. 재현 방법과 API는 [게임 SDK 연동 가이드](docs/GAME_SDK.md)를 참고하세요.
 
 ## 프로젝트 문서
+
+- [S2 프로필·공개 닉네임](docs/PROFILE.md) — 변경 규칙과 게임·랭킹 반영
 
 - [S2 로그인 유지·탭 로그아웃 동기화](docs/SESSION_RESTORE.md) — 저장 범위와 검증 결과
 

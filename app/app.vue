@@ -8,7 +8,7 @@ const { user, busy, ready, error, notice, logout, openLogin } = usePlayHub()
       <NuxtLink class="brand" to="/" aria-label="PlayHub 홈"><span class="brand-mark" aria-hidden="true">P<span>↗</span></span>playhub<span class="brand-period">.</span></NuxtLink>
       <nav class="site-nav" aria-label="주 메뉴"><NuxtLink to="/">게임 둘러보기</NuxtLink></nav>
       <div class="account-actions">
-        <template v-if="user"><span class="header-player"><span class="player-dot" /><span class="header-player-name" :title="user.profileName || user.displayName">{{ user.profileName || user.displayName }}</span><small>{{ user.googleLinked ? 'Google 연결됨' : '게스트' }}</small></span><button v-if="!user.googleLinked" class="header-logout" :disabled="busy" @click="openLogin()">Google 계정 연결</button><button class="header-logout" :disabled="busy" @click="logout">로그아웃</button></template>
+        <template v-if="user"><span class="header-player"><span class="player-dot" /><span class="header-player-name" :title="user.profileName || user.displayName">{{ user.profileName || user.displayName }}</span><small>{{ user.googleLinked ? 'Google 연결됨' : '게스트' }}</small></span><NuxtLink class="header-logout" to="/profile">내 프로필</NuxtLink><button v-if="!user.googleLinked" class="header-logout" :disabled="busy" @click="openLogin()">Google 계정 연결</button><button class="header-logout" :disabled="busy" @click="logout">로그아웃</button></template>
         <button v-else class="hub-button hub-button-dark header-login" :disabled="busy || !ready" @click="openLogin()">{{ busy || !ready ? '확인 중…' : '로그인' }}<span aria-hidden="true">↗</span></button>
       </div>
     </header>

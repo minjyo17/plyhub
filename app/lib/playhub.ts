@@ -17,6 +17,14 @@ const LEADERBOARDS: Record<string, string> = {
 }
 export const MAX_SCORE = 1_000_000_000
 
+export function validateNickname(value: string): string {
+  const nickname = value.trim().normalize('NFC')
+  if (!/^[a-zA-Z0-9_가-힣]{2,20}$/.test(nickname)) {
+    throw new AuthError('INVALID_NICKNAME', '닉네임은 한글, 영문, 숫자, 밑줄(_)로 2~20자 입력해 주세요.')
+  }
+  return nickname
+}
+
 export function validateScore(score: number) {
   if (!Number.isSafeInteger(score) || score < 0 || score > MAX_SCORE) {
     throw new Error('0부터 1,000,000,000까지의 정수를 입력해 주세요.')
@@ -280,6 +288,35 @@ export function createPlayHubSdk(options: ConnectionOptions, storage: GuestStora
       if (!after.googleLinked || after.userId !== before.userId) throw new AuthError('GOOGLE_LINK_UNCONFIRMED', '계정 연결 결과를 확인하지 못했습니다. 다시 로그인해 확인해 주세요.')
       return after
     },
+    async getProfile(): Promise<PlayHubUser> {
+      return authenticated(active => profile(active, method))
+    },
+    async updateNickname(value: string): Promise<PlayHubUser> {
+      const nickname = validateNickname(value)
+      try { await authenticated(active => client.updateAccount(active, { username: nickname })) }
+      catch (error) {
+        let taken = statusOf(error) === 409
+        // Nakama 3.37 wraps the username uniqueness error in HTTP 400 / code 3.
+        if (statusOf(error) === 400 && error instanceof Response) {
+          try {
+            const body = await error.clone().json()
+            taken = typeof body.message === 'string' && body.message.includes('Username is already in use.')
+          } catch { /* Fall through to the generic validation message. */ }
+        }
+        if (taken) throw new AuthError('NICKNAME_TAKEN', '이미 사용 중인 닉네임입니다. 다른 이름을 입력해 주세요.')
+        if (statusOf(error) === 400) throw new AuthError('INVALID_NICKNAME', '닉네임은 한글, 영문, 숫자, 밑줄(_)로 2~20자 입력해 주세요.')
+        throw error
+      }
+      // Only a confirmed account response updates the portal. Never rewrite scores on rename.
+      try {
+        const player = await authenticated(active => profile(active, method))
+        if (player.displayName !== nickname) throw new Error('Nickname mismatch')
+        return player
+      } catch (error) {
+        if (error instanceof AuthError) throw error
+        throw new AuthError('PROFILE_UNCONFIRMED', '저장 결과를 확인하지 못했습니다. 프로필을 다시 불러와 확인해 주세요.')
+      }
+    },
     async logout(): Promise<void> {
       const old = session
       disposed = true; revision++; session = null
@@ -298,7 +335,19 @@ export function createPlayHubSdk(options: ConnectionOptions, storage: GuestStora
       return authenticated(async active => {
         const result = await client.listLeaderboardRecords(active, leaderboardId, [active.user_id!], limit)
         const own = result.owner_records?.find(record => record.owner_id === active.user_id)
-        return { records: (result.records || []).map(mapRecord), myRecord: own ? mapRecord(own) : null }
+        const records = (result.records || []).map(mapRecord)
+        const myRecord = own ? mapRecord(own) : null
+        const all = myRecord ? [...records, myRecord] : records
+        const ids = [...new Set(all.map(record => record.userId))]
+        const names = new Map<string, string>()
+        // Scores may carry an old username, including one from an older session token.
+        // Resolve current public names for both the top list and an owner outside the top.
+        for (let i = 0; i < ids.length; i += 100) {
+          const users = await client.getUsers(active, ids.slice(i, i + 100))
+          for (const player of users.users || []) if (player.id && player.username) names.set(player.id, player.username)
+        }
+        for (const record of all) record.displayName = names.get(record.userId) || `guest_${record.userId.slice(0, 8)}`
+        return { records, myRecord }
       })
     },
   }

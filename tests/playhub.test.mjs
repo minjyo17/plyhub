@@ -9,7 +9,10 @@ const memoryStorage = () => {
   return { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) }
 }
 const active = (overrides = {}) => ({ user_id: 'user-1', username: 'guest_1', refresh_token: 'test-refresh', isexpired: () => false, isrefreshexpired: () => false, ...overrides })
-beforeEach(() => mock.method(Client.prototype, 'getAccount', async session => ({ user: { id: session.user_id, username: session.username } })))
+beforeEach(() => {
+  mock.method(Client.prototype, 'getAccount', async session => ({ user: { id: session.user_id, username: session.username } }))
+  mock.method(Client.prototype, 'getUsers', async (_session, ids) => ({ users: ids.map(id => ({ id, username: id === 'user-1' ? 'guest_1' : 'other' })) }))
+})
 afterEach(() => mock.restoreAll())
 
 test('failed login and a fresh SDK instance reuse the persisted guest ID', async () => {

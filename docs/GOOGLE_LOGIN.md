@@ -9,7 +9,7 @@
 - Google 창 취소 시 기존 상태 유지. 닫힌 다이얼로그의 늦은 콜백은 버리고 nonce로 각 대화상자의 인증 시도를 구분.
 - 같은 게스트에 연결 성공한 경우 진행 중인 게임 iframe은 다시 시작하지 않는다.
 - 공개 게임 SDK는 여전히 사용자 ID와 표시 이름만 받는다. Google ID token, Nakama token, 이메일은 전달하지 않는다.
-- 포털 헤더는 Nakama 계정의 `display_name`을 `profileName`으로 읽어 표시한다. Google 인증 시 가져온 이름이 없으면 기존 `username`을 표시한다. 게임 SDK/랭킹의 `displayName`은 기존 username을 유지하며, 공개 닉네임 설정은 4단계다. Google 이름 변경을 실시간 동기화하는 기능은 아니다.
+- 포털 헤더는 Nakama 계정의 `display_name`을 `profileName`으로 읽어 표시한다. Google 인증 시 가져온 이름이 없으면 기존 `username`을 표시한다. 게임 SDK/랭킹의 `displayName`은 기존 username을 유지하며, 공개 닉네임은 [프로필 화면](PROFILE.md)에서 설정할 수 있다. Google 이름 변경을 실시간 동기화하는 기능은 아니다.
 
 ## 로그인 유지 (3단계 구현)
 
@@ -17,7 +17,7 @@
 Google ID 토큰은 저장하지 않으며, 저장된 세션은 Nakama 계정 조회로 검증한 후 로그인 상태로 표시한다.
 만료·폐기·손상된 세션은 재로그인을 안내하고, Google 계정을 이전 게스트로 자동 전환하지 않는다.
 로그아웃은 같은 원본의 다른 탭에도 반영된다. 상세 범위와 검증 결과는 [로그인 유지 문서](SESSION_RESTORE.md)를 참고한다.
-공개 닉네임과 운영 배포 검증은 후속 단계다.
+공개 닉네임은 [4단계](PROFILE.md)에서 구현했다. 운영 배포 검증은 후속 단계다.
 
 ## 검증 순서
 

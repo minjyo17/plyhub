@@ -13,6 +13,7 @@
   },
   "files": [
     "src/google-auth.ts",
+    "src/profile.ts",
     "src/main.ts"
   ]
 }

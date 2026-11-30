@@ -6,6 +6,7 @@ const InitModule: nkruntime.InitModule = function (_ctx, logger, nk, _initialize
   // Restrict BOTH login and linking before Nakama performs its cryptographic verification.
   _initializer.registerBeforeAuthenticateGoogle(beforePlayHubGoogleLogin);
   _initializer.registerBeforeLinkGoogle(beforePlayHubGoogleLink);
+  _initializer.registerBeforeUpdateAccount(beforePlayHubUpdateAccount);
   // Idempotent: an existing leaderboard and its scores are kept on restart.
   // Stage 3 will use this ID for the test game's score submission.
   nk.leaderboardCreate(
