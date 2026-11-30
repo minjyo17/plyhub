@@ -1,0 +1,15 @@
+[Unit]
+Description=Plyhub Nakama + PostgreSQL (rootless podman compose)
+Requires=podman.socket
+After=podman.socket
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=%h/services/plyhub-nakama
+ExecStart=/usr/bin/podman compose up -d --wait --wait-timeout 240
+ExecStop=/usr/bin/podman compose stop
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target
