@@ -1,5 +1,4 @@
-import { Client, type LeaderboardRecord, Session } from '@heroiclabs/nakama-js'
-
+import { Client, type LeaderboardRecord, type Presence, Session } from '@heroiclabs/nakama-js'
 import type { SessionPersistence } from './session-store.ts'
 
 export type GuestUser = { userId: string; displayName: string }
@@ -7,6 +6,15 @@ export type PlayHubUser = GuestUser & { profileName: string; googleLinked: boole
 export type RankEntry = GuestUser & { rank: number; score: number }
 export type Ranking = { records: RankEntry[]; myRecord: RankEntry | null }
 export type ConnectionOptions = { url: string; serverKey: string }
+// 실시간 방(relay match). 같은 게임에서 같은 코드로 들어오면 같은 방이 된다.
+export type RoomHandlers = {
+  onData: (data: unknown, from: GuestUser) => void
+  onPresence: (joined: GuestUser[], left: GuestUser[]) => void
+  onClose: () => void
+}
+export type RoomHandle = { others: GuestUser[]; send: (data: unknown) => Promise<void>; leave: () => Promise<void> }
+export const ROOM_CODE = /^[A-Z0-9]{4,12}$/
+export const MAX_ROOM_MESSAGE = 4096
 type GuestStorage = Pick<Storage, 'getItem' | 'setItem'>
 
 const LEADERBOARDS: Record<string, string> = {
@@ -72,6 +80,10 @@ function mapRecord(record: LeaderboardRecord): RankEntry {
   }
 }
 
+function toPlayer(presence: Presence): GuestUser {
+  return { userId: presence.user_id, displayName: presence.username || `guest_${presence.user_id.slice(0, 8)}` }
+}
+
 // One SDK per portal identity, with optional persistence scoped to the current tab.
 export function createPlayHubSdk(options: ConnectionOptions, storage: GuestStorage, onSessionExpired?: () => void, persistence?: SessionPersistence) {
   const url = new URL(options.url)
@@ -87,6 +99,11 @@ export function createPlayHubSdk(options: ConnectionOptions, storage: GuestStora
   let disposed = false
   let renewing: Promise<Session> | null = null
   let restoring = false
+  const rooms = new Set<() => void>()
+  function closeRooms() {
+    for (const close of [...rooms]) { try { close() } catch { /* Closing one room must not block logout. */ } }
+    rooms.clear()
+  }
   function clearSaved() { persistence?.clear() }
   function persist() {
     if (!session) return
@@ -98,7 +115,7 @@ export function createPlayHubSdk(options: ConnectionOptions, storage: GuestStora
     if (disposed || expected !== revision || (persistence && !persistence.isCurrent())) throw new AuthError('STALE_SESSION', '로그인 상태가 변경됐습니다. 다시 시도해 주세요.')
   }
   function expired(): never {
-    session = null; revision++
+    session = null; revision++; closeRooms()
     clearSaved()
     onSessionExpired?.()
     throw new AuthError('SESSION_EXPIRED', '로그인이 만료됐습니다. 다시 로그인해 주세요.')
@@ -319,15 +336,74 @@ export function createPlayHubSdk(options: ConnectionOptions, storage: GuestStora
     },
     async logout(): Promise<void> {
       const old = session
-      disposed = true; revision++; session = null
+      disposed = true; revision++; session = null; closeRooms()
       try { clearSaved() }
       finally { if (old) await client.sessionLogout(old, old.token, old.refresh_token || '') }
     },
-    dispose() { disposed = true; revision++; session = null },
+    dispose() { disposed = true; revision++; session = null; closeRooms() },
     async submitScore(gameId: string, score: number): Promise<void> {
       validateScore(score)
       const leaderboardId = leaderboardFor(gameId)
       await authenticated(active => client.writeLeaderboardRecord(active, leaderboardId, { score: String(score) }))
+    },
+    // Each room socket belongs to this exact portal identity and closes with it.
+    async joinRoom(gameId: string, code: string, handlers: RoomHandlers): Promise<RoomHandle> {
+      leaderboardFor(gameId)
+      if (!ROOM_CODE.test(code)) throw new Error('Invalid room code')
+      const expected = revision
+      const active = await authenticated(async active => active)
+      current(expected)
+      const socket = client.createSocket(url.protocol === 'https:', false)
+      let closed = false
+      const close = () => {
+        if (closed) return
+        closed = true; rooms.delete(close)
+        try { socket.disconnect(false) } finally { handlers.onClose() }
+      }
+      const live = () => {
+        if (closed) return false
+        try { current(expected); return true } catch { close(); return false }
+      }
+      rooms.add(close)
+      socket.ondisconnect = close
+      try {
+        await socket.connect(active, false)
+        // Disconnect again if a pending connect completed after logout.
+        current(expected)
+        if (closed) throw new Error('Room closed')
+        const match = await socket.createMatch(`${gameId}:${code}`)
+        current(expected)
+        if (closed) throw new Error('Room closed')
+        const self = match.self.session_id
+        const others = (list?: Presence[]) => (list || []).filter(p => p.session_id !== self).map(toPlayer)
+        socket.onmatchdata = event => {
+          if (!live() || event.match_id !== match.match_id || !event.presence || event.presence.session_id === self) return
+          let data: unknown
+          try { data = JSON.parse(new TextDecoder().decode(event.data)) } catch { return }
+          handlers.onData(data, toPlayer(event.presence))
+        }
+        socket.onmatchpresence = event => {
+          if (!live() || event.match_id !== match.match_id) return
+          const joined = others(event.joins), left = others(event.leaves)
+          if (joined.length || left.length) handlers.onPresence(joined, left)
+        }
+        return {
+          others: others(match.presences),
+          async send(data: unknown) {
+            current(expected)
+            if (closed) throw new Error('Room closed')
+            const text = JSON.stringify(data)
+            if (!data || typeof data !== 'object' || !text || text.length > MAX_ROOM_MESSAGE) throw new Error('Invalid room message')
+            await socket.sendMatchState(match.match_id, 1, new TextEncoder().encode(text))
+            current(expected)
+          },
+          async leave() { close() },
+        }
+      } catch (error) {
+        // A socket may become connected after close() ran while connect/createMatch was pending.
+        try { close() } finally { socket.disconnect(false) }
+        throw error
+      }
     },
     async getTop(gameId: string, limit = 10): Promise<Ranking> {
       const leaderboardId = leaderboardFor(gameId)

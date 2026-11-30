@@ -1,0 +1,53 @@
+import {test,beforeEach,afterEach,mock} from 'node:test'
+import assert from 'node:assert/strict'
+import {Client} from '@heroiclabs/nakama-js'
+import {createPlayHubSdk} from '../app/lib/playhub.ts'
+let socket, active, events
+beforeEach(()=>{
+  active={user_id:'user-1',username:'player',token:'token',refresh_token:'refresh',isexpired:()=>false,isrefreshexpired:()=>false}
+  socket={connect:mock.fn(async()=>{}),createMatch:mock.fn(async()=>({match_id:'match-1',self:{session_id:'self'},presences:[]})),disconnect:mock.fn(),sendMatchState:mock.fn(async()=>{})}
+  events={onData:mock.fn(),onPresence:mock.fn(),onClose:mock.fn()}
+  mock.method(Client.prototype,'authenticateGoogle',async()=>active)
+  mock.method(Client.prototype,'getAccount',async()=>({user:{id:'user-1',username:'player',google_id:'google'}}))
+  mock.method(Client.prototype,'createSocket',()=>socket)
+  mock.method(Client.prototype,'sessionLogout',async()=>true)
+})
+afterEach(()=>mock.restoreAll())
+async function sdk(){const s=createPlayHubSdk({url:'http://127.0.0.1:7350',serverKey:'test'},{getItem:()=>null,setItem(){}});await s.loginGoogle('google');return s}
+test('rooms use Google sessions, preserve Korean payloads, and close on logout',async()=>{
+  const s=await sdk(), room=await s.joinRoom('mungtari','ABC123',events)
+  assert.equal(socket.connect.mock.calls[0].arguments[0],active)
+  assert.equal(socket.createMatch.mock.calls[0].arguments[0],'mungtari:ABC123')
+  await room.send({name:'초코'})
+  assert.equal(new TextDecoder().decode(socket.sendMatchState.mock.calls[0].arguments[2]),'{"name":"초코"}')
+  await s.logout()
+  assert.equal(socket.disconnect.mock.callCount(),1);assert.equal(events.onClose.mock.callCount(),1)
+  socket.onmatchdata({match_id:'match-1',presence:{session_id:'other'},data:new TextEncoder().encode('{}')})
+  assert.equal(events.onData.mock.callCount(),0)
+  await assert.rejects(room.send({late:true}),e=>e.code==='STALE_SESSION')
+})
+test('logout during socket connect closes even a late successful connection',async()=>{
+  let finish
+  socket.connect=mock.fn(()=>new Promise(r=>{finish=r}))
+  const s=await sdk();const joining=s.joinRoom('mungtari','ABC123',events)
+  const rejected=assert.rejects(joining,e=>e.code==='STALE_SESSION')
+  await new Promise(r=>setImmediate(r));await s.logout();finish();await rejected
+  assert.equal(socket.createMatch.mock.callCount(),0)
+  assert.equal(socket.disconnect.mock.callCount(),2)
+})
+test('session expiry closes existing rooms and cannot switch to a guest',async()=>{
+  const s=await sdk();await s.joinRoom('mungtari','ABC123',events)
+  active.isexpired=()=>true;active.isrefreshexpired=()=>true
+  await assert.rejects(s.getTop('snake'),e=>e.code==='SESSION_EXPIRED')
+  assert.equal(socket.disconnect.mock.callCount(),1)
+  assert.equal(events.onClose.mock.callCount(),1)
+})
+test('disposing closes rooms once and unregistered games cannot open sockets',async()=>{
+  const s=await sdk()
+  await assert.rejects(s.joinRoom('unknown','ABC123',events),/Unknown game/)
+  assert.equal(Client.prototype.createSocket.mock.callCount(),0)
+  const room=await s.joinRoom('mungtari','ABC123',events)
+  s.dispose();await room.leave()
+  assert.equal(socket.disconnect.mock.callCount(),1)
+  assert.equal(events.onClose.mock.callCount(),1)
+})
