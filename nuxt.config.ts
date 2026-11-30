@@ -2,6 +2,14 @@ export default defineNuxtConfig({
   compatibilityDate: '2026-11-12',
   css: ['~/assets/css/base.css', '~/assets/css/platform.css'],
   devtools: { enabled: false },
+  $production: {
+    runtimeConfig: {
+      public: {
+        snakeGameUrl: 'https://plyhub-gh71.vercel.app',
+        cosmicMergeGameUrl: 'https://plyhub-hssa.vercel.app',
+      },
+    },
+  },
   runtimeConfig: {
     public: {
       googleClientId: '',
