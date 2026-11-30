@@ -51,6 +51,18 @@ systemctl --user restart plyhub-nakama.service
 
 시작 시 `migrate up`이 자동 실행됩니다(마이그레이션 18건 적용 확인). 리더보드는 이미 있으면 유지됩니다.
 
+### Google 로그인 설정 반영
+
+`compose.yml`은 `runtime.js_entrypoint: index.js`로 런타임을 로드하고, `runtime.env`에 `GOOGLE_CLIENT_ID`를 전달합니다. 기본값은 포털과 동일한 공개 OAuth Client ID입니다.
+
+```text
+200474234889-eek5rbnd598i736q6ep0oovesun4293s.apps.googleusercontent.com
+```
+
+다른 OAuth 클라이언트를 쓰는 경우에만 호스트의 기존 `.env`에 `GOOGLE_CLIENT_ID=...`를 설정하고 포털의 `NUXT_PUBLIC_GOOGLE_CLIENT_ID`도 같은 값으로 변경합니다. Google Client Secret은 필요하지 않습니다.
+
+기존 서버에 적용할 때는 최신 `compose.yml`과 최신 `infra/nakama` 빌드 결과 `modules/index.js`를 함께 복사한 뒤 위 재시작 명령을 실행하세요. 기존 `.env`와 DB 볼륨은 유지합니다. GitHub 푸시나 Vercel 배포만으로 eq-mini의 파일이 갱신되지는 않습니다.
+
 ## 확인
 
 ```sh

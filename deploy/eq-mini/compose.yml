@@ -30,6 +30,8 @@ services:
       NAKAMA_HTTP_KEY: ${NAKAMA_HTTP_KEY:?}
       NAKAMA_CONSOLE_PASSWORD: ${NAKAMA_CONSOLE_PASSWORD:?}
       NAKAMA_CONSOLE_SIGNING_KEY: ${NAKAMA_CONSOLE_SIGNING_KEY:?}
+      # Public OAuth client identifier. Override in the host .env when needed.
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-200474234889-eek5rbnd598i736q6ep0oovesun4293s.apps.googleusercontent.com}
     # 비밀값이 프로세스 인자(ps)에 보이지 않도록 컨테이너 안에서 설정 파일로 바꿔 넘긴다.
     entrypoint:
       - /bin/sh
@@ -48,6 +50,9 @@ services:
           refresh_encryption_key: $$NAKAMA_REFRESH_KEY
         runtime:
           http_key: $$NAKAMA_HTTP_KEY
+          js_entrypoint: index.js
+          env:
+            - "GOOGLE_CLIENT_ID=$$GOOGLE_CLIENT_ID"
         console:
           username: admin
           password: $$NAKAMA_CONSOLE_PASSWORD
