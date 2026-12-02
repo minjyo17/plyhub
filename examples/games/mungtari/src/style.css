@@ -60,6 +60,18 @@ canvas { display: block; width: 100%; aspect-ratio: 1000 / 560; touch-action: no
 }
 .sound[aria-pressed="false"] { opacity: 0.6; }
 
+/* 친구 대전 이모트 */
+.emotes { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; margin-top: 12px; }
+.emotes[hidden] { display: none; }
+.emotes button {
+  width: 44px; height: 44px; padding: 0; font-size: 24px; line-height: 1; cursor: pointer;
+  border: 3px solid #4a3428; border-radius: 12px; background: #fffaf1; box-shadow: 0 3px 0 #4a3428;
+  transition: transform 0.08s, box-shadow 0.08s, opacity 0.15s;
+}
+.emotes button:hover:not(:disabled) { transform: translateY(-2px); }
+.emotes button:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 0 0 #4a3428; }
+.emotes button:disabled { opacity: 0.45; cursor: default; }
+
 .hint { margin: 16px 0 0; text-align: center; font-size: 14px; color: #7a6352; min-height: 1.2em; }
 
 /* 메뉴·결과 카드 */
@@ -114,6 +126,8 @@ h1 { margin: 0 0 8px; font-size: 30px; letter-spacing: -1px; }
   border: 3px solid #4a3428; border-radius: 12px; background: #fffaf1; color: #4a3428;
 }
 .code-row button { cursor: pointer; box-shadow: 0 3px 0 #4a3428; }
+.code-row button.primary { background: #f2b84b; }
+.code-row { flex-wrap: wrap; }
 .dog-pick { display: flex; gap: 10px; justify-content: center; margin-bottom: 10px; }
 .dog-btn {
   display: flex; flex-direction: column; align-items: center; gap: 2px; width: 96px; padding: 6px 4px 4px;
@@ -145,6 +159,7 @@ h1 { margin: 0 0 8px; font-size: 30px; letter-spacing: -1px; }
   .overlay { position: fixed; z-index: 10; }
   .item { width: 54px; height: 54px; }
   .item canvas { width: 40px; height: 40px; }
+  .emotes button { width: 38px; height: 38px; font-size: 20px; }
   h1 { font-size: 24px; }
   .card { padding: 14px 16px; }
   .how { font-size: 12px; line-height: 1.6; }

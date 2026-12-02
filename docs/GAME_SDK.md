@@ -65,6 +65,7 @@ await room.leave()
 - 아무도 없는 코드로 들어가도 빈 방이 새로 생깁니다. "방이 있는지"는 `others`가 비었는지로 게임이 판단합니다.
 - 인원 제한이 없습니다. 정원(예: 2명)은 게임이 `others`와 `onPlayers`로 직접 지킵니다.
 - 서버가 판정하지 않습니다. 받은 데이터는 상대 게임이 보낸 값이라 검사해서 쓰고, 승패는 한쪽(보통 방장)이 정해 알려 줍니다.
+- 초대 링크: 포털 주소 `/play/:gameId?room=코드`로 열면 포털이 게임 주소에 `room=코드`를 붙여 줍니다. 게임은 `new URLSearchParams(location.search).get('room')`을 읽어 바로 `joinRoom` 하면 됩니다. 링크는 `${platformOrigin}/play/${playhub.gameId}?room=코드`로 만듭니다.
 - 방은 게임마다 하나입니다. 새로 joinRoom 하거나 게임이 다시 연결되면 이전 방에서 나갑니다.
 - 추가 오류 code: NO_ROOM(방 없이 send), UNSUPPORTED(방을 지원하지 않는 플랫폼)
 

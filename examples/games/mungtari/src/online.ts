@@ -10,7 +10,12 @@ export type Msg =
   | { t: 'start'; seed: number; guest: string; hostSide: Side; names: Names } // 방장 → 게스트: 새 판 시작. guest는 함께할 사람의 userId
   | { t: 'aim'; angle: number; power: number; item: ItemId | null } // 조준 중계 (보여주기용)
   | { t: 'throw'; turn: number; action: Action } // 게스트 → 방장: 내 수
-  | { t: 'result'; turn: number; action: Action; state: MatchState }; // 방장 → 게스트: 판정 결과
+  | { t: 'result'; turn: number; action: Action; state: MatchState } // 방장 → 게스트: 판정 결과
+  | { t: 'emote'; e: Emote }; // 서로: 이모트 (보여주기만, 판정과 무관)
+
+// 친구 대전 이모트. 정해진 목록만 주고받는다.
+export const EMOTES = ['👍', '👎', '😂', '😜', '🤪', '😡', '😭', '🔥'] as const;
+export type Emote = (typeof EMOTES)[number];
 
 // 헷갈리는 글자(0·O, 1·I·L)는 뺀다.
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -80,6 +85,8 @@ export function parseMsg(data: unknown): Msg | null {
       return isInt(data.turn, 0, RULES.MAX_TURNS) && isAction(data.action) ? (data as Msg) : null;
     case 'result':
       return isInt(data.turn, 0, RULES.MAX_TURNS) && isAction(data.action) && isState(data.state) ? (data as Msg) : null;
+    case 'emote':
+      return EMOTES.includes(data.e as Emote) ? (data as Msg) : null;
     default:
       return null;
   }
