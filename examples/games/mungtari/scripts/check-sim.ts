@@ -1,5 +1,5 @@
 // sim.ts 간단 검증. 실행: node --experimental-strip-types games/mungtari/scripts/check-sim.ts
-import { applyAction, createMatch, dealItems, DOG_X, makeRng, simulate, windForTurn, type Side } from '../src/sim.ts';
+import { applyAction, createMatch, dealItems, DOG_X, makeRng, previewPath, simulate, windForTurn, type Side } from '../src/sim.ts';
 import { bestShot, planBotShot, type Difficulty } from '../src/bot.ts';
 
 let fails = 0;
@@ -17,15 +17,19 @@ for (const [angle, power] of [[45, 0.7], [60, 0.8], [30, 0.5]]) {
   check(`바람 0 대칭 angle=${angle} power=${power}`, sym && a.outcome === b.outcome, `${a.outcome} / ${b.outcome}`);
 }
 
-// 2) 최대 힘이면 어느 각도든 맵 밖
-let allOut = true;
+// 2) 최대 힘이면 강아지는 절대 못 맞힌다. 맵 밖으로 나가거나, 낮게 던지면 울타리에 막힌다.
+let noHit = true;
 for (let angle = 0; angle <= 90; angle += 5) {
   for (const wind of [-5, 0, 5]) {
-    const r = simulate({ side: 'left', angle, power: 1, wind });
-    if (r.bones[0].outcome !== 'out') allOut = false;
+    const b = simulate({ side: 'left', angle, power: 1, wind }).bones[0];
+    if (b.victim || !(b.outcome === 'out' || b.outcome === 'fence')) noHit = false;
   }
 }
-check('최대 힘이면 항상 맵 밖', allOut);
+check('최대 힘이면 맵 밖이거나 울타리', noHit);
+const flat = simulate({ side: 'left', angle: 0, power: 1, wind: 0 }).bones[0];
+check('최대 힘으로 수평 던지기도 울타리를 못 뚫음', flat.outcome === 'fence' && flat.points.at(-1)!.x < 500, `${flat.outcome}, 끝 x=${flat.points.at(-1)!.x.toFixed(0)}`);
+const pv = previewPath({ side: 'left', angle: 45, power: 1, wind: 0 });
+check('킁킁 코 미리보기는 지난번 최대 힘이어도 정상 궤적', pv.at(-1)!.x === simulate({ side: 'left', angle: 45, power: 0.99, wind: 0 }).bones[0].points.at(-1)!.x);
 
 // 3) 낮고 약하게 던지면 울타리에 막힌다
 const low = simulate({ side: 'left', angle: 15, power: 0.62, wind: 0 }).bones[0];

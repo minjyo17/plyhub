@@ -133,7 +133,7 @@ function damageFor(outcome: Outcome, big: boolean): number {
 
 function flyBone(side: Side, angleDeg: number, power: number, wind: number, big: boolean): BoneResult {
   const f = faceOf(side);
-  const over = power >= 1;
+  let over = power >= 1;
   const r = big ? PHYS.BIG_R : PHYS.BONE_R;
   const rad = (clamp(angleDeg, 0, 90) * Math.PI) / 180;
   const speed = over ? PHYS.VMAX * PHYS.OVER_SPEED : PHYS.VMAX * clamp(power, 0, 1) * (big ? PHYS.BIG_SPEED : 1);
@@ -165,10 +165,16 @@ function flyBone(side: Side, angleDeg: number, power: number, wind: number, big:
     y += vy * PHYS.DT;
 
     if (over) {
-      // 너무 세게 던진 뼈는 아무것도 맞히지 않고 맵 밖으로 사라진다.
-      points.push({ x, y });
-      if (x < -80 || x > WORLD.W + 80 || y < -700 || y > WORLD.H + 80) return done('out', null);
-      continue;
+      // 너무 세게 던진 뼈는 강아지는 맞히지 않고 맵 밖으로 사라진다.
+      // 다만 낮게 던지면 울타리에는 부딪힌다. 부딪히면 그때부터는 보통 뼈처럼 튕겨 떨어진다.
+      if (dist2(x, y, clamp(x, FENCE.x, FENCE.x + FENCE.w), clamp(y, FENCE.top, WORLD.GROUND)) >= r * r) {
+        points.push({ x, y });
+        if (x < -80 || x > WORLD.W + 80 || y < -700 || y > WORLD.H + 80) return done('out', null);
+        continue;
+      }
+      over = false;
+      vx *= 0.5;
+      vy *= 0.5;
     }
 
     if (x < -40 || x > WORLD.W + 40) {
@@ -247,7 +253,9 @@ export function simulate(input: ShotInput): ShotResult {
 
 // 킁킁 코: 예상 궤적을 준다. 기본은 착탄까지 전체, fraction을 주면 앞부분만.
 export function previewPath(input: ShotInput, fraction = 1): Pt[] {
-  const pts = simulate({ ...input, item: input.item === 'sniff' ? null : input.item }).bones[0].points;
+  // 미리보기는 정상 범위의 힘으로만 그린다. 지난번에 게이지를 끝까지 채웠어도(1) 맵 밖 궤적을 보여 주지 않는다.
+  const power = Math.min(input.power, 0.99);
+  const pts = simulate({ ...input, power, item: input.item === 'sniff' ? null : input.item }).bones[0].points;
   return pts.slice(0, Math.max(2, Math.floor(pts.length * fraction)));
 }
 
