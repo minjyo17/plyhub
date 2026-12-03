@@ -756,6 +756,36 @@ export function drawBubble(ctx: Ctx, x: number, y: number, text: string, alpha: 
   ctx.restore();
 }
 
+// 이모트 말풍선: 배경에 묻히지 않게 흰 둥근 풍선 안에 이모지를 그린다. 꼬리는 아래(강아지 쪽)를 가리킨다.
+export function drawEmoteBubble(ctx: Ctx, x: number, y: number, emoji: string, scale: number, alpha: number) {
+  const w = 76;
+  const h = 70;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+  ctx.fillStyle = '#fffaf0';
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 3;
+  ctx.lineJoin = 'round';
+  roundRect(ctx, -w / 2, -h / 2, w, h, 24);
+  ctx.fill();
+  ctx.stroke();
+  // 꼬리
+  ctx.beginPath();
+  ctx.moveTo(-9, h / 2 - 2);
+  ctx.lineTo(0, h / 2 + 14);
+  ctx.lineTo(9, h / 2 - 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillRect(-10, h / 2 - 5, 20, 5);
+  ctx.font = '42px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(emoji, 0, 2);
+  ctx.restore();
+}
+
 // ── 아이템 아이콘 (아이템 칸에 쓰는 작은 그림) ─────────
 export function drawItemIcon(ctx: Ctx, id: string, size: number) {
   ctx.clearRect(0, 0, size, size);

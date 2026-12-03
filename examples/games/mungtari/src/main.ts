@@ -8,7 +8,7 @@ import { connection, embedded, inviteCode, inviteLink, reportHeight, saveScore }
 import { cleanName, makeCode, normalizeCode, parseMsg, CODE_LENGTH, EMOTES, type Emote, type Msg } from './online.ts';
 import type { Player, Room } from '@playhub/game-sdk';
 import { img, imageUrl, isSoundOn, play, preloadImages, setSoundOn, startBgm } from './assets.ts';
-import { INK, drawBackground, drawBone, drawBubble, drawDog, drawFence, drawItemIcon, drawPaw } from './draw.ts';
+import { INK, drawBackground, drawBone, drawBubble, drawDog, drawEmoteBubble, drawFence, drawItemIcon, drawPaw } from './draw.ts';
 
 // ── 조정 포인트: 연출 ─────────────────────────────────
 const CHARGE_SECONDS = 1.6; // 게이지가 0 → 끝까지 차는 시간
@@ -779,14 +779,7 @@ function drawEmotes() {
   for (const f of emoteFx) {
     const age = EMOTE_LIFE - f.life;
     const pop = age < 0.18 ? 0.6 + (age / 0.18) * 0.55 : age < 0.3 ? 1.15 - ((age - 0.18) / 0.12) * 0.15 : 1;
-    const size = 54 * pop;
-    ctx.save();
-    ctx.globalAlpha = Math.min(1, f.life * 2.5);
-    ctx.font = `${size}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(f.e, DOG_X[f.side] + f.dx, WORLD.GROUND - 190 - age * 22);
-    ctx.restore();
+    drawEmoteBubble(ctx, DOG_X[f.side] + f.dx, WORLD.GROUND - 200 - age * 8, f.e, pop, Math.min(1, f.life * 2.5));
   }
 }
 
