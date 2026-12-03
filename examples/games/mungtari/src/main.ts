@@ -207,7 +207,6 @@ function showResult() {
   const why = match.hp.left <= 0 || match.hp.right <= 0 ? '' : `${RULES.MAX_TURNS}턴이 끝나서 HP가 많은 쪽이 이겼어요. `;
   $('result-sub').textContent =
     w === 'left' ? `${why}보리가 꼬리를 내렸어요.` : w === 'right' ? `${why}다음엔 바람을 더 잘 읽어 봐요.` : '둘 다 지쳐서 같이 낮잠을 자요.';
-  paintResultHp();
   $('result').hidden = false;
   void saveWin();
 }
@@ -567,20 +566,12 @@ function paintLobby() {
   $<HTMLButtonElement>('lobby-start').disabled = !rival;
 }
 
-function paintResultHp() {
-  $('result-left-name').textContent = names.left;
-  $('result-right-name').textContent = names.right;
-  $('result-left').textContent = String(match.hp.left);
-  $('result-right').textContent = String(match.hp.right);
-}
-
 function showOnlineResult() {
   const w = match.winner;
   $('result-title').textContent = w === me ? '내가 이겼다!' : w === 'draw' ? '무승부' : w ? '친구가 이겼어요' : '대전 종료';
   const why = match.hp.left <= 0 || match.hp.right <= 0 ? '' : `${RULES.MAX_TURNS}턴이 끝나서 HP가 많은 쪽이 이겼어요. `;
   $('result-sub').textContent =
     onlineNote || (w === me ? `${why}친구를 이겼어요!` : w === 'draw' ? '둘 다 지쳐서 같이 낮잠을 자요.' : `${why}다음엔 바람을 더 잘 읽어 봐요.`);
-  paintResultHp();
   $('result-save').textContent = '친구 대전은 랭킹에 저장하지 않아요';
   paintResultButtons();
   $('result').hidden = false;

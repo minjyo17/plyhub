@@ -147,10 +147,6 @@ h1 { margin: 0 0 8px; font-size: 30px; letter-spacing: -1px; }
 .result-title { margin: 0; font-size: 30px; font-weight: 900; }
 .result-save { margin: -4px 0 12px; min-height: 1em; font-size: 13px; font-weight: 700; color: #7a6352; }
 .result-sub { margin: 6px 0 14px; font-size: 14px; color: #7a6352; }
-.hp-summary { display: flex; gap: 10px; justify-content: center; margin-bottom: 16px; }
-.hp-summary div { min-width: 96px; padding: 8px 12px; border-radius: 12px; background: #f4ead8; }
-.hp-summary span { display: block; font-size: 12px; }
-.hp-summary b { font-size: 24px; }
 
 @media (max-width: 640px) {
   .app { padding: 8px 8px 16px; }
