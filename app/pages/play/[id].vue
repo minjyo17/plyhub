@@ -44,6 +44,9 @@ function launch() {
     const url = gameUrl(String(config.public[current.urlKey]), window.location.origin)
     url.searchParams.set('platformOrigin', window.location.origin)
     url.searchParams.set('launch', crypto.randomUUID())
+    // 초대 링크(/play/:id?room=코드)로 들어오면 게임이 그 방에 바로 참여하도록 코드를 넘긴다.
+    const room = typeof route.query.room === 'string' ? route.query.room.toUpperCase() : ''
+    if (/^[A-Z0-9]{4,12}$/.test(room)) url.searchParams.set('room', room)
     disposeBridge = createGameBridge({
       host: window, frame: () => frame.value?.contentWindow || null,
       gameId: current.id, gameOrigin: url.origin, user: user.value,

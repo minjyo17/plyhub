@@ -4,8 +4,8 @@ import {
   type Action, type BoneResult, type ItemId, type MatchState, type Pt, type Side,
 } from './sim.ts';
 import { planBotShot, type Difficulty } from './bot.ts';
-import { connection, embedded, reportHeight, saveScore } from './platform.ts';
-import { cleanName, makeCode, normalizeCode, parseMsg, CODE_LENGTH, type Msg } from './online.ts';
+import { connection, embedded, inviteCode, inviteLink, reportHeight, saveScore } from './platform.ts';
+import { cleanName, makeCode, normalizeCode, parseMsg, CODE_LENGTH, EMOTES, type Emote, type Msg } from './online.ts';
 import type { Player, Room } from '@playhub/game-sdk';
 import { img, imageUrl, isSoundOn, play, preloadImages, setSoundOn, startBgm } from './assets.ts';
 import { INK, drawBackground, drawBone, drawBubble, drawDog, drawFence, drawItemIcon, drawPaw } from './draw.ts';
@@ -113,6 +113,7 @@ function resetBoard(seed: number) {
   lastLanding = null;
   floats = [];
   puffs = [];
+  emoteFx = [];
   flight = null;
   $('menu').hidden = true;
   $('lobby').hidden = true;
@@ -341,6 +342,7 @@ const AIM_INTERVAL = 0.1; // 조준 중계 간격 (초)
 let room: Room | null = null;
 let rival: Player | null = null;
 let myId = '';
+let gameId = 'mungtari'; // 초대 링크에 쓴다. 포털이 알려 준 값으로 바뀐다.
 let inbox: Extract<Msg, { turn: number }>[] = [];
 let aimClock = 0;
 let onlineNote = ''; // 결과 화면에 덧붙일 말 (친구가 나감 등)
@@ -412,6 +414,10 @@ function onRoomMessage(data: unknown, from: Player) {
     me = other(msg.hostSide);
     names = { ...msg.names };
     beginOnline(msg.seed);
+    return;
+  }
+  if (msg.t === 'emote') {
+    if (emoteOpen()) showEmote(foe(), msg.e);
     return;
   }
   if (msg.t === 'aim') {
@@ -538,7 +544,7 @@ function showLobby(code: string) {
   $('lobby').hidden = false;
   $('lobby-code').textContent = code;
   $('lobby-title').textContent = isHost() ? '강아지와 이름을 정하고 친구를 기다려요' : '친구 방에 들어왔어요!';
-  $('lobby-note').textContent = isHost() ? '이 코드를 친구에게 보내 주세요.' : '방장이 시작하면 바로 시작해요.';
+  $('lobby-note').textContent = isHost() ? '링크나 코드를 친구에게 보내 주세요.' : '방장이 시작하면 바로 시작해요.';
   $('lobby-code-row').hidden = !isHost();
   $('lobby-start').hidden = !isHost();
   $<HTMLInputElement>('my-name').value = '';
@@ -603,6 +609,7 @@ async function readySdk() {
     return null;
   }
   myId = sdk.user.userId;
+  gameId = sdk.gameId;
   return sdk;
 }
 
@@ -687,29 +694,109 @@ nameInput.addEventListener('input', () => {
   if (isHost()) sendLobby();
   else send({ t: 'hello', name: myName() });
 });
-$('lobby-copy').addEventListener('click', async () => {
-  const el = $('lobby-code');
-  const code = el.textContent ?? '';
-  let ok = false;
+// 클립보드에 넣는다. iframe에서 클립보드 API가 막히면 숨긴 입력칸을 선택해서 복사한다.
+async function copyText(text: string): Promise<boolean> {
   try {
-    await navigator.clipboard.writeText(code);
-    ok = true;
+    await navigator.clipboard.writeText(text);
+    return true;
   } catch {
-    // iframe에서 클립보드 권한이 없으면 글자를 선택해서 복사한다
-    const range = document.createRange();
-    range.selectNodeContents(el);
-    const sel = getSelection();
-    sel?.removeAllRanges();
-    sel?.addRange(range);
+    const box = document.createElement('textarea');
+    box.value = text;
+    box.setAttribute('readonly', '');
+    box.style.cssText = 'position:fixed;opacity:0;pointer-events:none';
+    document.body.appendChild(box);
+    box.select();
+    let ok = false;
     try { ok = document.execCommand('copy'); } catch { ok = false; }
+    box.remove();
+    return ok;
   }
-  $('lobby-note').textContent = ok ? '복사했어요! 친구에게 보내 주세요.' : '코드를 선택해 두었어요. 복사해서 친구에게 보내 주세요.';
+}
+const lobbyCode = () => $('lobby-code').textContent ?? '';
+$('lobby-copy').addEventListener('click', async () => {
+  const ok = await copyText(lobbyCode());
+  $('lobby-note').textContent = ok ? '코드를 복사했어요! 친구에게 보내 주세요.' : `복사하지 못했어요. 코드 ${lobbyCode()}를 직접 알려 주세요.`;
+});
+$('lobby-link').addEventListener('click', async () => {
+  const link = inviteLink(gameId, lobbyCode());
+  const ok = !!link && (await copyText(link));
+  $('lobby-note').textContent = ok ? '링크를 복사했어요! 친구가 누르면 바로 이 방으로 들어와요.' : '링크를 복사하지 못했어요. 코드 복사를 써 주세요.';
 });
 if (!embedded) {
   $<HTMLButtonElement>('room-create').disabled = true;
   $<HTMLButtonElement>('room-join').disabled = true;
   codeInput.disabled = true;
   $('online-note').textContent = 'PlayHub 포털에서 열면 친구와 대전할 수 있어요';
+}
+// 초대 링크로 열렸으면 메뉴를 거치지 않고 그 방에 바로 들어간다.
+if (embedded && normalizeCode(inviteCode).length === CODE_LENGTH) {
+  codeInput.value = normalizeCode(inviteCode);
+  void joinByCode(inviteCode);
+}
+
+// ── 이모트 (친구 대전) ─────────────────────────────────
+// 판정과 상관없는 보여주기용. 정해진 이모지만 보내고, 연타는 쿨타임으로 막는다.
+const EMOTE_COOLDOWN = 1.2; // 보낸 뒤 다음 이모트까지 (초)
+const EMOTE_LIFE = 2.2; // 강아지 머리 위에 떠 있는 시간 (초)
+const EMOTE_MAX = 3; // 한 강아지 위에 동시에 띄우는 최대 개수
+interface EmoteFx { side: Side; e: Emote; life: number; dx: number }
+let emoteFx: EmoteFx[] = [];
+let emoteCooldown = 0;
+const emotesEl = $('emotes');
+// 대전 화면이 보일 때만 (대기실·결과 화면 제외)
+const emoteOpen = () => mode === 'online' && !!room && !!rival && ['aim', 'charge', 'remote', 'wait', 'fly'].includes(phase);
+
+function showEmote(side: Side, e: Emote) {
+  const mine = emoteFx.filter((f) => f.side === side);
+  if (mine.length >= EMOTE_MAX) emoteFx.splice(emoteFx.indexOf(mine[0]), 1);
+  emoteFx.push({ side, e, life: EMOTE_LIFE, dx: (Math.random() - 0.5) * 40 });
+}
+
+function sendEmote(e: Emote) {
+  if (!emoteOpen() || emoteCooldown > 0) return;
+  showEmote(me, e);
+  send({ t: 'emote', e });
+  emoteCooldown = EMOTE_COOLDOWN;
+}
+
+for (const e of EMOTES) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.textContent = e;
+  b.setAttribute('aria-label', `이모트 ${e} 보내기`);
+  b.addEventListener('click', () => {
+    b.blur(); // 스페이스(던지기)가 이 버튼을 다시 누르지 않게
+    sendEmote(e);
+  });
+  emotesEl.appendChild(b);
+}
+
+// 매 프레임: 이모트 줄 보이기·쿨타임 표시. 바뀔 때만 DOM을 건드린다.
+let emotesShown = false;
+let emotesLocked = false;
+function paintEmotes() {
+  const open = emoteOpen();
+  if (open !== emotesShown) emotesEl.hidden = !(emotesShown = open);
+  const locked = emoteCooldown > 0;
+  if (locked !== emotesLocked) {
+    emotesLocked = locked;
+    emotesEl.querySelectorAll('button').forEach((b) => (b.disabled = locked));
+  }
+}
+
+function drawEmotes() {
+  for (const f of emoteFx) {
+    const age = EMOTE_LIFE - f.life;
+    const pop = age < 0.18 ? 0.6 + (age / 0.18) * 0.55 : age < 0.3 ? 1.15 - ((age - 0.18) / 0.12) * 0.15 : 1;
+    const size = 54 * pop;
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, f.life * 2.5);
+    ctx.font = `${size}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(f.e, DOG_X[f.side] + f.dx, WORLD.GROUND - 190 - age * 22);
+    ctx.restore();
+  }
 }
 
 // ── 아이템 칸 ─────────────────────────────────────────
@@ -767,6 +854,8 @@ function update(dt: number) {
     shownHp[s] += (targetHp[s] - shownHp[s]) * Math.min(1, dt * 6);
   }
   banner.life = Math.max(0, banner.life - dt);
+  emoteCooldown = Math.max(0, emoteCooldown - dt);
+  emoteFx = emoteFx.filter((f) => (f.life -= dt) > 0);
   floats = floats.filter((f) => (f.life -= dt) > 0);
   for (const f of floats) f.y -= dt * 30;
   puffs = puffs.filter((p) => (p.life -= dt) > 0);
@@ -948,6 +1037,7 @@ function render() {
     ctx.restore();
   }
 
+  drawEmotes();
   drawHud();
 
   // 게이지 (HTML)
@@ -1158,6 +1248,7 @@ function frame(now: number) {
   if (phase !== 'fly' && phase !== 'over') windShown = selected === 'calm' && myTurn() ? 0 : match.wind;
   render();
   updateHint();
+  paintEmotes();
   requestAnimationFrame(frame);
 }
 // 소리 켜기/끄기
