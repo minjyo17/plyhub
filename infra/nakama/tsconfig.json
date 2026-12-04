@@ -14,6 +14,7 @@
   "files": [
     "src/google-auth.ts",
     "src/profile.ts",
+    "src/friends.ts",
     "src/main.ts"
   ]
 }

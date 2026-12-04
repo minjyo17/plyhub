@@ -1,4 +1,5 @@
 import { Client, type LeaderboardRecord, type Presence, Session } from '@heroiclabs/nakama-js'
+import { createFriendsApi, FriendsError } from './friends.ts'
 import type { SessionPersistence } from './session-store.ts'
 // 욕설 목록은 게임 SDK와 한곳에서 관리한다(게임도 강아지 이름 등에 같은 함수를 쓴다).
 import { filterProfanity } from '../../packages/game-sdk/index.js'
@@ -75,7 +76,7 @@ export function statusOf(error: unknown): number | undefined {
 }
 
 export function describeError(error: unknown): string {
-  if (error instanceof GuestStorageError || error instanceof AuthError) return error.message
+  if (error instanceof GuestStorageError || error instanceof AuthError || error instanceof FriendsError) return error.message
   const status = statusOf(error)
   if (status === 401) return '로그인이 만료됐습니다. 다시 로그인해 주세요.'
   if (status === 403) return '요청 권한이 없습니다. 계정과 서버 설정을 확인해 주세요.'
@@ -250,6 +251,7 @@ export function createPlayHubSdk(options: ConnectionOptions, storage: GuestStora
     return id
   }
   return {
+    ...createFriendsApi(client, authenticated),
     hasGuest: () => Boolean(readDevice()),
     async restoreSession(): Promise<PlayHubUser | null> {
       current(revision)

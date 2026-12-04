@@ -7,6 +7,14 @@ const InitModule: nkruntime.InitModule = function (_ctx, logger, nk, _initialize
   _initializer.registerBeforeAuthenticateGoogle(beforePlayHubGoogleLogin);
   _initializer.registerBeforeLinkGoogle(beforePlayHubGoogleLink);
   _initializer.registerBeforeUpdateAccount(beforePlayHubUpdateAccount);
+  // Registration must be directly in InitModule for Nakama's static hook discovery.
+  _initializer.registerBeforeListFriends(beforePlayHubListFriends);
+  _initializer.registerBeforeAddFriends(beforePlayHubAddFriends);
+  _initializer.registerBeforeDeleteFriends(beforePlayHubDeleteFriends);
+  _initializer.registerBeforeBlockFriends(beforePlayHubDeleteFriends);
+  _initializer.registerBeforeListFriendsOfFriends(beforePlayHubListFriends);
+  _initializer.registerBeforeImportFacebookFriends(denyPlayHubFriendImport);
+  _initializer.registerBeforeImportSteamFriends(denyPlayHubFriendImport);
   // Idempotent: an existing leaderboard and its scores are kept on restart.
   // Stage 3 will use this ID for the test game's score submission.
   nk.leaderboardCreate(
