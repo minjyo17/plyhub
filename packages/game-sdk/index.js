@@ -284,6 +284,17 @@ export async function connectPlayHub({ platformOrigin, timeoutMs = 15000 } = {})
         code,
         get others() { return others.map(player => ({ ...player })) },
         get closed() { return closed },
+        async getInviteLink() {
+          if (closed) throw fail('DISCONNECTED', '방 연결이 종료되었습니다.')
+          const result = await request('roomGetInviteLink', {})
+          if (closed) throw fail('DISCONNECTED', '방 연결이 종료되었습니다.')
+          return result.url
+        },
+        async setJoinable(joinable) {
+          if (closed) throw fail('NO_ROOM', '이미 나간 방입니다.')
+          if (typeof joinable !== 'boolean') throw fail('INVALID_ARGUMENT', '입장 가능 여부는 boolean이어야 합니다.')
+          await request('roomSetJoinable', { joinable })
+        },
         async send(data) {
           if (closed) throw fail('NO_ROOM', '이미 나간 방입니다.')
           let text

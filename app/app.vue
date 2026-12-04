@@ -19,7 +19,7 @@ const receivedRequestCount = computed(() => user.value?.googleLinked ? relations
     </header>
     <div v-if="error && !user && ready" class="auth-banner" role="status">{{ error }}</div>
     <div v-if="notice && ready" class="auth-banner" role="status">{{ notice }}</div>
-    <NuxtPage />
+    <div class="portal-layout"><div class="portal-content"><NuxtPage /></div><SocialSidebar /></div>
     <footer class="hub-footer"><div><NuxtLink class="footer-brand" to="/">playhub.</NuxtLink><p>A LITTLE BREAK. A LITTLE PLAY.</p></div><nav aria-label="개발자 문서"><NuxtLink to="/guide">게임 개발 가이드 ↗</NuxtLink><NuxtLink to="/sdk">SDK 설계</NuxtLink><NuxtLink to="/dev/test">연동 테스트</NuxtLink></nav></footer>
     <LoginDialog />
     <FriendsDialog />
@@ -28,6 +28,11 @@ const receivedRequestCount = computed(() => user.value?.googleLinked ? relations
 </template>
 
 <style scoped>
+.portal-layout { display:grid; grid-template-columns:minmax(0,1fr) 370px; max-width:1600px; margin:0 auto; align-items:start; }
+.portal-content { min-width:0; }
+@media(max-width:1100px) { .portal-layout { grid-template-columns:minmax(0,1fr) 330px; } }
+@media(max-width:800px) { .portal-layout { display:flex; flex-direction:column-reverse; } .portal-content { width:100%; } }
+
 .header-friends { display:inline-flex; align-items:center; gap:6px; }
 .friend-request-count { display:inline-flex; align-items:center; justify-content:center; min-width:20px; height:20px; padding:0 5px; border-radius:999px; background:#c94c36; color:#fff; font-size:11px; line-height:1; font-weight:700; font-variant-numeric:tabular-nums; }
 </style>

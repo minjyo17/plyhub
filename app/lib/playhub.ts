@@ -1,5 +1,6 @@
 import { Client, type LeaderboardRecord, type Presence, Session } from '@heroiclabs/nakama-js'
 import { openPortalPresence, type PresenceHandlers, type PublicPlayer } from './presence.ts'
+import { createInvitesApi, InviteError } from './invites.ts'
 import { createFriendsApi, FriendsError } from './friends.ts'
 import type { SessionPersistence } from './session-store.ts'
 // 욕설 목록은 게임 SDK와 한곳에서 관리한다(게임도 강아지 이름 등에 같은 함수를 쓴다).
@@ -16,7 +17,7 @@ export type RoomHandlers = {
   onPresence: (joined: GuestUser[], left: GuestUser[]) => void
   onClose: () => void
 }
-export type RoomHandle = { others: GuestUser[]; send: (data: unknown) => Promise<void>; leave: () => Promise<void> }
+export type RoomHandle = { matchId?: string; others: GuestUser[]; send: (data: unknown) => Promise<void>; leave: () => Promise<void> }
 export const ROOM_CODE = /^[A-Z0-9]{4,12}$/
 export const MAX_ROOM_MESSAGE = 4096
 // 채팅. 같은 게임에서 같은 키로 들어온 사람끼리 같은 채널이 된다. 키는 보통 방 코드나 방 ID.
@@ -77,7 +78,7 @@ export function statusOf(error: unknown): number | undefined {
 }
 
 export function describeError(error: unknown): string {
-  if (error instanceof GuestStorageError || error instanceof AuthError || error instanceof FriendsError) return error.message
+  if (error instanceof GuestStorageError || error instanceof AuthError || error instanceof FriendsError || error instanceof InviteError) return error.message
   const status = statusOf(error)
   if (status === 401) return '로그인이 만료됐습니다. 다시 로그인해 주세요.'
   if (status === 403) return '요청 권한이 없습니다. 계정과 서버 설정을 확인해 주세요.'
@@ -253,6 +254,7 @@ export function createPlayHubSdk(options: ConnectionOptions, storage: GuestStora
   }
   return {
     ...createFriendsApi(client, authenticated),
+    ...createInvitesApi(client, authenticated),
     async connectPresence(handlers: PresenceHandlers) {
       const expected = revision
       const active = await authenticated(async active => active)
@@ -399,7 +401,7 @@ export function createPlayHubSdk(options: ConnectionOptions, storage: GuestStora
       await authenticated(active => client.writeLeaderboardRecord(active, leaderboardId, { score: String(score) }))
     },
     // Each room socket belongs to this exact portal identity and closes with it.
-    async joinRoom(gameId: string, code: string, handlers: RoomHandlers): Promise<RoomHandle> {
+    async joinRoom(gameId: string, code: string, handlers: RoomHandlers, existingMatchId?: string): Promise<RoomHandle> {
       leaderboardFor(gameId)
       if (!ROOM_CODE.test(code)) throw new Error('Invalid room code')
       const expected = revision
@@ -423,7 +425,7 @@ export function createPlayHubSdk(options: ConnectionOptions, storage: GuestStora
         // Disconnect again if a pending connect completed after logout.
         current(expected)
         if (closed) throw new Error('Room closed')
-        const match = await socket.createMatch(`${gameId}:${code}`)
+        const match = existingMatchId ? await socket.joinMatch(existingMatchId) : await socket.createMatch(`${gameId}:${code}`)
         current(expected)
         if (closed) throw new Error('Room closed')
         const self = match.self.session_id
@@ -440,6 +442,7 @@ export function createPlayHubSdk(options: ConnectionOptions, storage: GuestStora
           if (joined.length || left.length) handlers.onPresence(joined, left)
         }
         return {
+          matchId: match.match_id,
           others: others(match.presences),
           async send(data: unknown) {
             current(expected)

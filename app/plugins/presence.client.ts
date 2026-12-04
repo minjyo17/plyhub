@@ -1,3 +1,4 @@
+import type { ActiveGameRoom } from '~/lib/invites'
 import { findGame } from '~/lib/games'
 import { describeError, statusOf } from '~/lib/playhub'
 import type { Activity, OnlineIdentity, PortalPresence, PublicPlayer } from '~/lib/presence'
@@ -7,6 +8,10 @@ export default defineNuxtPlugin({ name: 'presence', dependsOn: ['playhub'], setu
   const auth = app.$playhub
   const route = useRoute()
   const state = usePresenceState()
+  const currentRoom = useState<ActiveGameRoom | null>('playhub-active-room', () => null)
+  const inviteActionError = useState('playhub-invite-action-error', () => '')
+  const inviteNotice = useState('playhub-invite-notice', () => '')
+  const inviteBusy = useState('playhub-invite-busy', () => false)
   let connection: PortalPresence | null = null
   let members: OnlineIdentity[] = []
   let profiles = new Map<string, PublicPlayer>()
@@ -17,7 +22,7 @@ export default defineNuxtPlugin({ name: 'presence', dependsOn: ['playhub'], setu
   const current = (ticket: number) => !disposed && ticket === generation && !!auth.user.value
   function activity(): Activity {
     const id = /^\/play\/([^/]+)\/?$/.exec(route.path)?.[1]
-    return { game: findGame(id)?.id || null, room: null }
+    return { game: findGame(id)?.id || null, room: currentRoom.value?.gameId === id ? currentRoom.value?.code || null : null }
   }
   function renderPlayers() {
     const friends = new Set(state.relationships.value.filter(entry => entry.state === 0).map(entry => entry.userId))
@@ -49,7 +54,7 @@ export default defineNuxtPlugin({ name: 'presence', dependsOn: ['playhub'], setu
       }
       return entries
     }
-    const results = await Promise.allSettled([profileRequest(), auth.user.value.googleLinked ? sdk.listFriendships() : Promise.resolve([])])
+    const results = await Promise.allSettled([profileRequest(), auth.user.value.googleLinked ? sdk.listFriendships() : Promise.resolve([]), auth.user.value.googleLinked ? sdk.listGameInvites() : Promise.resolve({ invites: [], rooms: [] })])
     if (!current(ticket) || request !== readVersion || connection !== handle) return
     if (results[0].status === 'fulfilled') {
       profiles = new Map(results[0].value.map(player => [player.userId, player]))
@@ -61,6 +66,14 @@ export default defineNuxtPlugin({ name: 'presence', dependsOn: ['playhub'], setu
     } else {
       state.relationshipsReady.value = false
       state.relationshipError.value = '친구 관계를 확인하지 못했습니다. 새로고침 후 다시 시도해 주세요.'
+    }
+    if (results[2].status === 'fulfilled') {
+      state.gameInvites.value = results[2].value.invites
+      state.friendRooms.value = results[2].value.rooms
+      state.inviteLoadError.value = ''
+    } else {
+      state.friendRooms.value = []
+      state.inviteLoadError.value = '게임 초대를 확인하지 못했습니다. 새로고침해 주세요.'
     }
     renderPlayers()
     try {
@@ -112,6 +125,10 @@ export default defineNuxtPlugin({ name: 'presence', dependsOn: ['playhub'], setu
     clearTimeout(retryTimer); clearTimeout(refreshTimer)
     const previous = connection; connection = null; previous?.close()
     members = []; profiles.clear()
+    currentRoom.value = null; state.gameInvites.value = []; state.friendRooms.value = []; state.inviteLoadError.value = ''
+    inviteActionError.value = ''
+    inviteNotice.value = ''
+    inviteBusy.value = false
     state.players.value = []; state.statuses.value = {}; state.relationships.value = []
     state.connected.value = false; state.loading.value = false; state.relationshipsReady.value = false
     state.presenceError.value = ''; state.relationshipError.value = ''; state.actionError.value = ''; state.actionNotice.value = ''; state.pendingUser.value = ''
@@ -119,7 +136,7 @@ export default defineNuxtPlugin({ name: 'presence', dependsOn: ['playhub'], setu
   const stopAuth = watch([auth.ready, () => auth.user.value?.userId, () => auth.user.value?.googleLinked, () => auth.user.value?.displayName], () => {
     reset(); void connect()
   }, { immediate: true })
-  const stopRoute = watch(() => route.path, () => {
+  const stopRoute = watch([() => route.path, currentRoom], () => {
     const ticket = generation
     void connection?.publish(activity()).catch(() => {
       if (current(ticket)) { connection?.close() }

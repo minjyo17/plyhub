@@ -15,6 +15,9 @@ const InitModule: nkruntime.InitModule = function (_ctx, logger, nk, _initialize
   _initializer.registerBeforeListFriendsOfFriends(beforePlayHubListFriends);
   _initializer.registerBeforeImportFacebookFriends(denyPlayHubFriendImport);
   _initializer.registerBeforeImportSteamFriends(denyPlayHubFriendImport);
+  _initializer.registerRtAfter('MatchCreate', afterPlayHubRoomCreate);
+  _initializer.registerRtAfter('MatchJoin', afterPlayHubRoomJoin);
+  _initializer.registerRpc('playhub_invites', rpcPlayHubInvites);
   // Idempotent: an existing leaderboard and its scores are kept on restart.
   // Stage 3 will use this ID for the test game's score submission.
   nk.leaderboardCreate(

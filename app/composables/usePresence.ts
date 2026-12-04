@@ -1,8 +1,12 @@
 import type { FriendEntry } from '~/lib/friends'
+import type { GameInvitation, InviteRoom } from '~/lib/invites'
 import type { OnlinePlayer, UserStatuses } from '~/lib/presence'
 
 export function usePresenceState() {
   return {
+    gameInvites: useState<GameInvitation[]>('presence-game-invites', () => []),
+    friendRooms: useState<InviteRoom[]>('presence-friend-rooms', () => []),
+    inviteLoadError: useState('presence-invite-error', () => ''),
     players: useState<OnlinePlayer[]>('presence-players', () => []),
     relationships: useState<FriendEntry[]>('presence-relationships', () => []),
     statuses: useState<UserStatuses>('presence-statuses', () => ({})),

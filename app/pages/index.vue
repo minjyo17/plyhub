@@ -20,7 +20,6 @@ const visibleGames = computed(() => games.filter(game => `${game.title} ${game.d
         <div class="hero-game-caption"><div><span>FEATURED GAME</span><strong>Snake Garden</strong></div><span class="round-arrow" aria-hidden="true">↗</span></div>
       </NuxtLink>
     </section>
-    <OnlinePlayers />
     </div>
     <section id="games" class="game-catalogue" aria-labelledby="games-title">
       <div class="catalogue-heading"><div><p class="eyebrow">FIND YOUR NEXT GAME</p><h2 id="games-title">어떤 게임을 해볼까요?<span class="game-count">{{ games.length }}</span></h2></div>
@@ -40,7 +39,7 @@ const visibleGames = computed(() => games.filter(game => `${game.title} ${game.d
 </template>
 
 <style scoped>
-.home-intro { display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:24px; align-items:stretch; }
+.home-intro { display:grid; grid-template-columns:minmax(0,1fr); gap:24px; align-items:stretch; }
 .home-intro > * { min-width:0; }
 @media(min-width:1001px) {
   .hub-hero { padding:32px; gap:24px; grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); }

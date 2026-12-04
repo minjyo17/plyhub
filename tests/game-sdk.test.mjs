@@ -273,3 +273,53 @@ test('public SDK keeps room events that arrive before the join response or befor
     assert.deepEqual(got, [{ t: 'start' }])
   } finally { sdk?.dispose(); h.restore() }
 })
+
+test('portal room state follows verified joins, early presence, availability and teardown', async () => {
+  const changes=[];let events;const availability=[]
+  const h=setup({gameId:'mungtari',onRoomChange:room=>changes.push(room),setRoomJoinable:async(id,value)=>availability.push([id,value]),joinRoom:async(_id,_code,handlers)=>{events=handlers;handlers.onPresence([{userId:'early',displayName:'Early'}],[]);return{matchId:'match',others:[],leave:async()=>{}}}})
+  await h.send(envelope('connect'))
+  await h.send(envelope('joinRoom',{code:'ABC123'}))
+  assert.deepEqual(changes.at(-1),{gameId:'mungtari',code:'ABC123',matchId:'match',joinable:false,others:[{userId:'early',displayName:'Early'}]})
+  await h.send(envelope('roomSetJoinable',{joinable:true}))
+  assert.deepEqual(availability,[['match',true]])
+  assert.equal(changes.at(-1).joinable,true)
+  events.onPresence([],[{userId:'early',displayName:'Early'}])
+  assert.equal(changes.at(-1).others.length,0)
+  h.dispose();assert.equal(changes.at(-1),null)
+  const count=changes.length;events.onPresence([{userId:'late',displayName:'Late'}],[]);assert.equal(changes.length,count)
+})
+
+test('a late room join cannot publish a room after the bridge is disposed',async()=>{
+ let finish;const changes=[]
+ const h=setup({onRoomChange:room=>changes.push(room),joinRoom:()=>new Promise(resolve=>{finish=resolve})})
+ await h.send(envelope('connect'));const pending=h.send(envelope('joinRoom',{code:'ABC123'}));h.dispose()
+ finish({matchId:'late',others:[],leave:async()=>{}});await pending
+ assert.ok(changes.every(room=>room===null))
+})
+
+
+test('invite links use the actual joined room and discard responses after leaving',async()=>{
+ let finish;const calls=[]
+ const h=setup({joinRoom:async()=>({matchId:'verified-room',others:[],leave:async()=>{}}),getRoomInviteLink:id=>{calls.push(id);return new Promise(resolve=>{finish=resolve})}})
+ await h.send(envelope('connect'))
+ await h.send(envelope('roomGetInviteLink',{},'early-link'))
+ assert.equal(h.replies.at(-1).data.error.code,'NO_ROOM')
+ await h.send(envelope('joinRoom',{code:'ABC123'},'join-link'))
+ const pending=h.send(envelope('roomGetInviteLink',{matchId:'forged'},'share-link'))
+ assert.deepEqual(calls,['verified-room'])
+ await h.send(envelope('leaveRoom',{},'leave-link'))
+ finish('https://play.example/i/token');await pending
+ assert.equal(h.replies.at(-1).data.error.code,'DISCONNECTED');h.dispose()
+})
+test('public SDK exposes room short links and refuses a closed room',async()=>{
+ const h=browserHarness();let sdk
+ try {
+  sdk=await connected(h)
+  const joining=sdk.joinRoom('ABC123');h.respond(h.sent.at(-1).data,{code:'ABC123',others:[]});const room=await joining
+  const pending=room.getInviteLink();assert.equal(h.sent.at(-1).data.method,'roomGetInviteLink')
+  h.respond(h.sent.at(-1).data,{url:'https://play.example/i/token'})
+  assert.equal(await pending,'https://play.example/i/token')
+  const leaving=room.leave();h.respond(h.sent.at(-1).data,{left:true});await leaving
+  await assert.rejects(room.getInviteLink(),{code:'DISCONNECTED'})
+ }finally{sdk?.dispose();h.restore()}
+})

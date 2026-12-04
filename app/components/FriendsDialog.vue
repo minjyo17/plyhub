@@ -6,7 +6,9 @@ import { AuthError, describeError, statusOf } from '~/lib/playhub'
 
 const { user, ready, client, openLogin } = usePlayHub()
 const { friendsOpen, friendSelection, friendInitialTab } = useFriends()
-const { statuses, connected, relationships, refreshPresence } = usePresence()
+const { statuses, connected, relationships, friendRooms, refreshPresence } = usePresence()
+const { currentRoom, inviteBusy, inviteError, inviteNotice, sendInvite, joinFriend } = useGameInvites()
+const availableRoom = (userId: string) => friendRooms.value.find(room => room.hostId === userId)
 const dialog = ref<HTMLDialogElement | null>(null)
 const eligible = computed(() => !!user.value?.googleLinked)
 const tab = ref<FriendState>(0)
@@ -107,8 +109,11 @@ onBeforeUnmount(() => { revision++ })
           <nav class="friends-tabs" aria-label="친구 목록 종류">
             <button v-for="item in tabs" :key="item.state" :aria-pressed="tab === item.state" :disabled="saving || loading" @click="selectTab(item.state)">{{ item.label }}</button>
           </nav>
-          <div class="friends-tools"><p>게임 랭킹에서 닉네임을 눌러 친구를 추가하세요.</p><button :disabled="loading || saving" @click="read()">새로고침</button></div>
+          <div class="friends-tools"><p>접속자나 로비의 닉네임에서 친구를 추가하세요.</p><button :disabled="loading || saving" @click="read()">새로고침</button></div>
         </template>
+        <p v-if="tab === 0 && friendRooms.length" class="friends-tools">같이 하기를 누르면 현재 게임에서 나와 친구 방으로 이동해요.</p>
+        <p v-if="inviteError" class="feedback error" role="alert">{{ inviteError }}</p>
+        <p v-if="inviteNotice" class="friends-notice" role="status">{{ inviteNotice }}</p>
         <p v-if="notice" class="friends-notice" role="status">{{ notice }}</p>
         <div v-if="error" class="feedback error" role="alert"><p>{{ error }}</p><button class="ranking-retry" :disabled="saving || loading" @click="read()">다시 확인</button></div>
         <p v-if="loading" class="friends-loading" role="status">불러오는 중…</p>
@@ -132,6 +137,10 @@ onBeforeUnmount(() => { revision++ })
               <span class="friend-avatar" aria-hidden="true">{{ entry.displayName.slice(0, 1) }}</span>
               <div class="friend-name"><strong>{{ entry.displayName }}</strong><small>{{ tab === 0 ? friendStatus(entry.userId) : tab === 2 ? '친구 신청을 보냈어요' : '수락을 기다리고 있어요' }}</small></div>
               <div class="friend-actions">
+                <template v-if="tab === 0">
+                  <button v-if="currentRoom?.gameId === 'mungtari' && currentRoom.joinable && currentRoom.others.length === 0" :disabled="inviteBusy" @click="sendInvite(entry.userId)">게임 초대</button>
+                  <button v-if="availableRoom(entry.userId)" class="secondary" :disabled="inviteBusy" @click="joinFriend(availableRoom(entry.userId)!)">같이 하기</button>
+                </template>
                 <template v-if="tab === 2"><button :disabled="saving || loading" @click="act('add', entry.userId, '친구 신청을 수락했습니다.')">수락</button><button class="secondary" :disabled="saving || loading" @click="act('delete', entry.userId, '친구 신청을 거절했습니다.')">거절</button></template>
                 <button v-if="tab === 1" class="secondary" :disabled="saving || loading" @click="act('delete', entry.userId, '보낸 신청을 취소했습니다.')">취소</button>
               </div>

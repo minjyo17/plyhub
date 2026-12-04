@@ -2,10 +2,8 @@
 import { findGame } from '~/lib/games'
 import type { OnlinePlayer } from '~/lib/presence'
 const { user, ready, openLogin } = usePlayHub()
-const { openFriends } = useFriends()
 const { players, relationships, connected, loading, relationshipsReady, presenceError, relationshipError, pendingUser, actionError, actionNotice, refreshPresence, changeFriend } = usePresence()
 const relations = computed(() => new Map(relationships.value.map(entry => [entry.userId, entry.state])))
-const expanded = ref(true)
 function relation(player: OnlinePlayer) { return relations.value.get(player.userId) }
 function relationLabel(player: OnlinePlayer) {
   if (player.userId === user.value?.userId) return '나'
@@ -22,9 +20,9 @@ const disabled = computed(() => !!pendingUser.value || !relationshipsReady.value
   <section class="online-panel" aria-labelledby="online-title">
     <header class="online-heading">
       <div><p class="eyebrow">HERE TO PLAY</p><h2 id="online-title"><span class="online-dot" :class="{ live: connected }" aria-hidden="true" />지금 접속 중 <span v-if="connected" class="online-count">{{ players.length }}명</span></h2></div>
-      <div class="online-tools"><button v-if="user" :disabled="loading || !!pendingUser" @click="refreshPresence()">{{ loading ? '확인 중…' : '새로고침' }}</button><button :aria-expanded="expanded" aria-controls="online-content" @click="expanded = !expanded">{{ expanded ? '접기' : '펼치기' }}</button></div>
+      <div class="online-tools"><button v-if="user" :disabled="loading || !!pendingUser" @click="refreshPresence()">{{ loading ? '확인 중…' : '새로고침' }}</button></div>
     </header>
-    <div v-show="expanded" id="online-content">
+    <div id="online-content">
       <p v-if="!ready" class="online-copy" role="status">로그인을 확인하고 있어요.</p>
       <div v-else-if="!user" class="online-gate"><p>로그인하면 지금 접속한 플레이어를 만날 수 있어요.<br><small>게스트도 참여할 수 있고, 친구 신청은 Google 계정 연결 후 이용할 수 있어요.</small></p><button class="hub-button hub-button-dark" @click="openLogin()">로그인하고 둘러보기</button></div>
       <template v-else>
@@ -45,14 +43,15 @@ const disabled = computed(() => !!pendingUser.value || !relationshipsReady.value
             </div>
           </li>
         </ul>
-        <div class="online-foot"><p>포털 접속자 기준 · 같은 계정의 여러 탭은 한 명으로 표시해요.</p><button class="online-link" @click="openFriends()">내 친구 목록 →</button></div>
+        <div class="online-foot"><p>포털 접속자 기준 · 같은 계정의 여러 탭은 한 명으로 표시해요.</p></div>
       </template>
+      <InviteToasts />
     </div>
   </section>
 </template>
 
 <style scoped>
-.online-panel { min-width:0; border:1px solid #dfe6d4; background:#fff; border-radius:24px; padding:24px 20px; color:#243729; }
+.online-panel { min-width:0; background:#fff; padding:22px 16px; color:#243729; }
 .online-heading { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; }
 .online-heading .eyebrow { font-size:9px; letter-spacing:1.7px; color:#6d7d5b; }
 .online-heading h2 { display:flex; align-items:center; flex-wrap:wrap; gap:9px; font-size:18px; margin:8px 0 0; }

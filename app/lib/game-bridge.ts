@@ -1,7 +1,8 @@
+import type { ActiveGameRoom } from './invites'
 import type { ChatHandle, ChatHandlers, GuestUser, Ranking, RoomHandle, RoomHandlers } from './playhub'
 
 const channel = 'playhub.sdk.v1'
-const methods = ['connect', 'submitScore', 'getTop', 'joinRoom', 'roomSend', 'leaveRoom', 'chatJoin', 'chatSend', 'chatLeave']
+const methods = ['connect', 'submitScore', 'getTop', 'joinRoom', 'roomSend', 'leaveRoom', 'roomSetJoinable', 'roomGetInviteLink', 'chatJoin', 'chatSend', 'chatLeave']
 // playhub.ts의 ROOM_CODE·MAX_ROOM_MESSAGE와 같은 값. 테스트가 이 파일만 불러오도록 값은 따로 둔다.
 const ROOM_CODE = /^[A-Z0-9]{4,12}$/
 const MAX_ROOM_MESSAGE = 4096
@@ -28,6 +29,9 @@ type BridgeOptions = {
   joinRoom?: (gameId: string, code: string, handlers: RoomHandlers) => Promise<RoomHandle>
   // 채팅. 없으면 게임의 채팅 요청은 UNSUPPORTED로 거절한다.
   joinChat?: (gameId: string, key: string, handlers: ChatHandlers) => Promise<ChatHandle>
+  getRoomInviteLink?: (matchId: string) => Promise<string>
+  setRoomJoinable?: (matchId: string, joinable: boolean) => Promise<unknown>
+  onRoomChange?: (room: ActiveGameRoom | null) => void
   now?: () => number
   onConnect?: () => void
   onSaved?: (score: number) => void
@@ -52,6 +56,9 @@ export function createGameBridge(options: BridgeOptions) {
   // 게임 하나당 방은 하나. ticket으로 이미 닫은 방의 늦은 이벤트를 버린다.
   let room: RoomHandle | null = null
   let roomTicket: object | null = null
+  let roomJoinable = false
+  let reportRoom = () => {}
+  let availabilityQueue: Promise<void> = Promise.resolve()
   // 채팅도 게임 하나당 하나.
   let chat: ChatHandle | null = null
   let chatTicket: object | null = null
@@ -60,7 +67,9 @@ export function createGameBridge(options: BridgeOptions) {
 
   function closeRoom() {
     const current = room
-    room = null; roomTicket = null
+    room = null; roomTicket = null; roomJoinable = false
+    reportRoom = () => {}
+    options.onRoomChange?.(null)
     void current?.leave().catch(() => {})
   }
 
@@ -81,18 +90,29 @@ export function createGameBridge(options: BridgeOptions) {
     const ticket = {}
     roomTicket = ticket
     const live = () => roomTicket === ticket && client === activeClient && !disposed
+    const participants = new Map<string, GuestUser>()
+    const report = () => { if (live() && room?.matchId) options.onRoomChange?.({ gameId: options.gameId, code, matchId: room.matchId, joinable: roomJoinable, others: [...participants.values()] }) }
+    let ready = false
+    const earlyPresence: { joined: GuestUser[]; left: GuestUser[] }[] = []
+    const apply = (joined: GuestUser[], left: GuestUser[]) => { for (const p of left) participants.delete(p.userId); for (const p of joined) participants.set(p.userId, p); report() }
     const handle = await options.joinRoom(options.gameId, code, {
       onData: (data, from) => { if (live()) emit(client, 'roomData', { data, from }) },
-      onPresence: (joined, left) => { if (live()) emit(client, 'roomPresence', { joined, left }) },
+      onPresence: (joined, left) => { if (live()) { if (ready) apply(joined, left); else earlyPresence.push({ joined, left }); emit(client, 'roomPresence', { joined, left }) } },
       onClose: () => {
         if (!live()) return
         room = null; roomTicket = null
+        options.onRoomChange?.(null)
         emit(client, 'roomClosed', {})
       },
     })
     // 기다리는 사이 게임이 다시 연결됐거나 다른 방을 열었으면 이 방은 바로 닫는다.
     if (!live()) { void handle.leave().catch(() => {}); return failure('DISCONNECTED', '방 연결이 취소되었습니다.') }
     room = handle
+    reportRoom = report
+    for (const p of handle.others) participants.set(p.userId, p)
+    ready = true
+    for (const event of earlyPresence) apply(event.joined, event.left)
+    report()
     return { ok: true, result: { code, others: handle.others } }
   }
 
@@ -133,7 +153,7 @@ export function createGameBridge(options: BridgeOptions) {
     if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return
     if ((data.method === 'submitScore' && typeof payload.score !== 'number') || (data.method === 'getTop' && typeof payload.limit !== 'number') || (data.method === 'joinRoom' && typeof payload.code !== 'string') || (data.method === 'chatJoin' && typeof payload.key !== 'string') || (data.method === 'chatSend' && typeof payload.text !== 'string')) return
     const roomText = data.method === 'roomSend' ? encodeRoomData(payload.data) : null
-    const fingerprint = JSON.stringify([data.method, data.method === 'submitScore' ? payload.score : data.method === 'getTop' ? payload.limit : data.method === 'joinRoom' ? payload.code : data.method === 'chatJoin' ? payload.key : data.method === 'chatSend' ? payload.text : roomText])
+    const fingerprint = JSON.stringify([data.method, data.method === 'submitScore' ? payload.score : data.method === 'getTop' ? payload.limit : data.method === 'joinRoom' ? payload.code : data.method === 'chatJoin' ? payload.key : data.method === 'chatSend' ? payload.text : data.method === 'roomSetJoinable' ? payload.joinable : roomText])
     function send(reply: Reply) {
       if (!disposed && client === activeClient && options.frame() === target) target!.postMessage({ channel, type: 'response', clientId: client, id: data.id, ...reply }, options.gameOrigin)
     }
@@ -164,6 +184,26 @@ export function createGameBridge(options: BridgeOptions) {
         if (data.method === 'joinRoom') {
           if (!ROOM_CODE.test(payload.code)) return invalid('방 코드는 영문 대문자·숫자 4~12자입니다.')
           return await openRoom(client!, payload.code)
+        }
+        if (data.method === 'roomGetInviteLink') {
+          if (!room?.matchId || !options.getRoomInviteLink) return failure('NO_ROOM', '초대할 수 있는 방이 없습니다.')
+          const ticket = roomTicket
+          const url = await options.getRoomInviteLink(room.matchId)
+          if (disposed || roomTicket !== ticket) return failure('DISCONNECTED', '방 연결이 종료되었습니다.')
+          return { ok: true, result: { url } }
+        }
+        if (data.method === 'roomSetJoinable') {
+          if (typeof payload.joinable !== 'boolean') return invalid('방 입장 가능 여부를 확인해 주세요.')
+          if (!room?.matchId || !options.setRoomJoinable) return failure('NO_ROOM', '참여 중인 방이 없습니다.')
+          const ticket = roomTicket, matchId = room.matchId
+          const operation = availabilityQueue.catch(() => {}).then(async () => {
+            if (roomTicket !== ticket || disposed) return
+            await options.setRoomJoinable!(matchId, payload.joinable)
+            if (roomTicket === ticket && !disposed) { roomJoinable = payload.joinable; reportRoom() }
+          })
+          availabilityQueue = operation
+          await operation
+          return { ok: true, result: { updated: true } }
         }
         if (data.method === 'roomSend') {
           if (roomText === null) return invalid(`방 메시지는 ${MAX_ROOM_MESSAGE}자 이하의 JSON 객체여야 합니다.`)

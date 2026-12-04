@@ -7,6 +7,10 @@ export interface Room {
   /** 나를 뺀, 지금 방에 있는 사람들 */
   readonly others: Player[]
   readonly closed: boolean
+  /** 방장: 대기실에서 true, 게임 시작 시 false. 포털의 친구 초대/같이하기 노출을 제어한다. */
+  setJoinable(joinable: boolean): Promise<void>
+  /** 현재 대기방의 PlayHub 숏링크. 방장만 발급 가능. */
+  getInviteLink(): Promise<string>
   /** 방의 다른 사람 모두에게 보낸다. 4,096자 이하로 직렬화되는 JSON 객체만 된다. */
   send(data: object): Promise<void>
   leave(): Promise<void>

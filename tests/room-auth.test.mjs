@@ -51,3 +51,15 @@ test('disposing closes rooms once and unregistered games cannot open sockets',as
   assert.equal(socket.disconnect.mock.callCount(),1)
   assert.equal(events.onClose.mock.callCount(),1)
 })
+
+test('friend invitation joins an existing match and never recreates a departed room',async()=>{
+ socket.joinMatch=mock.fn(async id=>({match_id:id,self:{session_id:'self'},presences:[]}))
+ const s=await sdk(),handle=await s.joinRoom('mungtari','ABC123',events,'existing-match')
+ assert.equal(handle.matchId,'existing-match')
+ assert.equal(socket.createMatch.mock.callCount(),0)
+ assert.equal(socket.joinMatch.mock.calls[0].arguments[0],'existing-match')
+ await handle.leave()
+ socket.joinMatch=mock.fn(async()=>{throw Error('Match not found')})
+ await assert.rejects(s.joinRoom('mungtari','ABC123',events,'departed-match'),/Match not found/)
+ assert.equal(socket.createMatch.mock.callCount(),0)
+})

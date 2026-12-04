@@ -2,7 +2,7 @@
 // urlKey: nuxt.config.ts runtimeConfig.public에서 게임 실행 주소를 읽는 키
 // frameHeight: 게임이 높이를 알려주기 전까지 쓰는 iframe 기본 높이(px)
 export const games = [{
-  id: 'snake', title: 'Snake Garden', subtitle: '한 입 더. 조금 더 길게.',
+  id: 'snake', multiplayer: false, title: 'Snake Garden', subtitle: '한 입 더. 조금 더 길게.',
   description: '먹이를 모으고, 벽을 피하고, 최고 기록에 도전하세요.',
   genre: '아케이드', tags: ['아케이드', '싱글 플레이'],
   controls: '방향키 · WASD · 화면 방향 버튼',
@@ -12,7 +12,7 @@ export const games = [{
   rules: ['먹이를 먹을 때마다 10점을 얻어요.', '벽이나 내 몸에 닿으면 한 판이 끝나요.', '가장 높은 점수가 랭킹에 남아요.'],
   urlKey: 'snakeGameUrl', frameHeight: 870,
 }, {
-  id: 'cosmic-merge', title: '코스믹 머지', subtitle: '별가루에서 블랙홀까지.',
+  id: 'cosmic-merge', multiplayer: false, title: '코스믹 머지', subtitle: '별가루에서 블랙홀까지.',
   description: '같은 천체 두 개를 밀어 붙이면 한 단계 큰 천체가 돼요.',
   genre: '퍼즐', tags: ['퍼즐', '싱글 플레이'],
   controls: '방향키 · WASD · 스와이프',
@@ -22,7 +22,7 @@ export const games = [{
   rules: ['같은 천체 두 개가 부딪히면 한 단계 큰 천체가 돼요.', '큰 천체를 만들수록 점수를 많이 얻어요.', '더 이상 움직일 수 없으면 끝. 최고 점수가 랭킹에 남아요.'],
   urlKey: 'cosmicMergeGameUrl', frameHeight: 820,
 }, {
-  id: 'mungtari', title: '멍타리 대전', subtitle: '울타리 너머, 뼈다귀 한 방.',
+  id: 'mungtari', multiplayer: true, title: '멍타리 대전', subtitle: '울타리 너머, 뼈다귀 한 방.',
   description: '바람을 읽고 힘을 조절해서 옆집 강아지 보리를 먼저 쓰러뜨리세요.',
   genre: '턴제 대전', tags: ['턴제', '대전', '봇 대전'],
   controls: '마우스 조준 · 꾹 눌러 힘 모으기 · 떼면 발사',

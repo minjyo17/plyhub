@@ -4,7 +4,7 @@ import {
   type Action, type BoneResult, type ItemId, type MatchState, type Pt, type Side,
 } from './sim.ts';
 import { planBotShot, type Difficulty } from './bot.ts';
-import { connection, embedded, inviteCode, inviteLink, reportHeight, saveScore } from './platform.ts';
+import { connection, embedded, inviteCode, createInviteRoom, reportHeight, saveScore } from './platform.ts';
 import { safeName, makeCode, normalizeCode, parseMsg, CODE_LENGTH, EMOTES, type Emote, type Msg } from './online.ts';
 import type { Chat, ChatMessage, Player, Room } from '@playhub/game-sdk';
 import { img, imageUrl, isSoundOn, play, preloadImages, setSoundOn, startBgm } from './assets.ts';
@@ -435,6 +435,7 @@ function onRoomPlayers({ joined, left }: { joined: Player[]; left: Player[] }) {
     if (phase === 'lobby' && isHost()) {
       rival = null;
       rivalName = '';
+      void room?.setJoinable(true).catch(() => {});
       paintLobby();
       $('lobby-note').textContent = '친구가 나갔어요. 코드를 다시 보내 주세요.';
       return;
@@ -459,6 +460,7 @@ function sendLobby() {
 // 방장이 시작 (대기실의 시작하기, 결과 화면의 한 판 더). 이름은 대기실에서 정한 그대로 쓴다.
 function hostStart() {
   if (!isHost() || !rival || !room) return;
+  void room.setJoinable(false).catch(() => {});
   if (phase === 'lobby') {
     names = { [me]: myName() || DEFAULT_NAMES[me], [foe()]: rivalName || DEFAULT_NAMES[foe()] } as Record<Side, string>;
   }
@@ -541,6 +543,7 @@ function showMenu(note: string) {
 
 function showLobby(code: string) {
   phase = 'lobby';
+  if (isHost()) void room?.setJoinable(true).catch(() => { $('lobby-note').textContent = '친구 초대 연결을 확인하지 못했어요. 방을 다시 만들어 주세요.'; });
   $('menu').hidden = true;
   $('result').hidden = true;
   $('lobby').hidden = false;
@@ -712,7 +715,8 @@ $('lobby-copy').addEventListener('click', async () => {
   $('lobby-note').textContent = ok ? '코드를 복사했어요! 친구에게 보내 주세요.' : `복사하지 못했어요. 코드 ${lobbyCode()}를 직접 알려 주세요.`;
 });
 $('lobby-link').addEventListener('click', async () => {
-  const link = inviteLink(gameId, lobbyCode());
+  let link = '';
+  try { link = await room?.getInviteLink() || ''; } catch { /* show retry below */ }
   const ok = !!link && (await copyText(link));
   $('lobby-note').textContent = ok ? '링크를 복사했어요! 친구가 누르면 바로 이 방으로 들어와요.' : '링크를 복사하지 못했어요. 코드 복사를 써 주세요.';
 });
@@ -726,6 +730,8 @@ if (!embedded) {
 if (embedded && normalizeCode(inviteCode).length === CODE_LENGTH) {
   codeInput.value = normalizeCode(inviteCode);
   void joinByCode(inviteCode);
+} else if (embedded && createInviteRoom) {
+  void createRoom();
 }
 
 // ── 이모트 (친구 대전) ─────────────────────────────────
