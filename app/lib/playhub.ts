@@ -1,4 +1,5 @@
 import { Client, type LeaderboardRecord, type Presence, Session } from '@heroiclabs/nakama-js'
+import { openPortalPresence, type PresenceHandlers, type PublicPlayer } from './presence.ts'
 import { createFriendsApi, FriendsError } from './friends.ts'
 import type { SessionPersistence } from './session-store.ts'
 // 욕설 목록은 게임 SDK와 한곳에서 관리한다(게임도 강아지 이름 등에 같은 함수를 쓴다).
@@ -252,6 +253,26 @@ export function createPlayHubSdk(options: ConnectionOptions, storage: GuestStora
   }
   return {
     ...createFriendsApi(client, authenticated),
+    async connectPresence(handlers: PresenceHandlers) {
+      const expected = revision
+      const active = await authenticated(async active => active)
+      current(expected)
+      return openPortalPresence(client, url.protocol === 'https:', active, () => current(expected), close => {
+        rooms.add(close)
+        return () => { rooms.delete(close) }
+      }, handlers)
+    },
+    async getPublicPlayers(ids: string[]): Promise<PublicPlayer[]> {
+      const unique = [...new Set(ids)]
+      if (unique.length > 100 || unique.some(id => !/^[0-9a-f-]{36}$/i.test(id))) throw new Error('Invalid player IDs')
+      if (!unique.length) return []
+      return authenticated(async active => {
+        const result = await client.getUsers(active, unique)
+        return (result.users || []).flatMap(player => player.id ? [{
+          userId: player.id, displayName: player.username || '플레이어', googleLinked: Boolean(player.google_id),
+        }] : [])
+      })
+    },
     hasGuest: () => Boolean(readDevice()),
     async restoreSession(): Promise<PlayHubUser | null> {
       current(revision)

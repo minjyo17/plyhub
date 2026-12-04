@@ -32,6 +32,25 @@ export function createFriendsApi(client: Client, authenticated: Authenticated) {
     return authenticated(request)
   }
   return {
+    async listFriendships(): Promise<FriendEntry[]> {
+      return googleOnly(async active => {
+        const entries = new Map<string, FriendEntry>()
+        const seen = new Set<string>()
+        let cursor: string | undefined
+        do {
+          const page = await client.listFriends(active, undefined, 100, cursor)
+          for (const friend of page.friends || []) {
+            if (friend.user?.id && [0, 1, 2, 3].includes(friend.state!)) entries.set(friend.user.id, {
+              userId: friend.user.id, displayName: friend.user.username || '플레이어', state: friend.state as FriendState,
+            })
+          }
+          cursor = page.cursor || undefined
+          if (cursor && seen.has(cursor)) throw new Error('Repeated friend cursor')
+          if (cursor) seen.add(cursor)
+        } while (cursor)
+        return [...entries.values()]
+      })
+    },
     async listFriends(state: FriendState, cursor = ''): Promise<FriendPage> {
       if (![0, 1, 2, 3].includes(state)) throw new FriendsError('INVALID_STATE', '친구 목록을 다시 선택해 주세요.')
       return googleOnly(async active => {

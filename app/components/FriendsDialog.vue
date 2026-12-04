@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import type { FriendEntry, FriendState, FriendTarget } from '~/lib/friends'
+import { findGame } from '~/lib/games'
 import { FriendsError } from '~/lib/friends'
 import { AuthError, describeError, statusOf } from '~/lib/playhub'
 
 const { user, ready, client, openLogin } = usePlayHub()
-const { friendsOpen, friendSelection } = useFriends()
+const { friendsOpen, friendSelection, friendInitialTab } = useFriends()
+const { statuses, connected, relationships, refreshPresence } = usePresence()
 const dialog = ref<HTMLDialogElement | null>(null)
 const eligible = computed(() => !!user.value?.googleLinked)
 const tab = ref<FriendState>(0)
@@ -59,6 +61,7 @@ async function act(action: 'add' | 'delete', userId: string, message: string) {
     else await client().deleteFriend(userId)
     if (ticket !== revision) return
     notice.value = message
+    void refreshPresence()
     saving.value = false
     await read()
   } catch (cause) { if (ticket === revision) error.value = failure(cause) }
@@ -69,9 +72,19 @@ watch([friendsOpen, () => user.value?.userId, eligible, () => friendSelection.va
   loading.value = false; saving.value = false; error.value = ''; notice.value = ''
   if (previous && previous[1] && previous[1] !== id) { close(); dialog.value?.close(); return }
   if (!open) { dialog.value?.close(); return }
+  if (!previous?.[0]) tab.value = friendInitialTab.value
   if (!dialog.value?.open) dialog.value?.showModal()
   if (allowed) void read()
 }, { flush: 'post' })
+watch(() => JSON.stringify(relationships.value), () => {
+  if (friendsOpen.value && eligible.value && !saving.value && !loading.value) void read()
+})
+function friendStatus(userId: string) {
+  if (!connected.value) return '접속 상태 확인 중'
+  const status = statuses.value[userId]
+  if (!status) return '오프라인'
+  return status.game ? `${findGame(status.game)?.title || '게임'} 플레이 중` : '온라인 · 포털 둘러보는 중'
+}
 onBeforeUnmount(() => { revision++ })
 </script>
 
@@ -117,7 +130,7 @@ onBeforeUnmount(() => { revision++ })
           <ul v-if="entries.length" class="friends-list" :aria-busy="loading || saving">
             <li v-for="entry in entries" :key="entry.userId">
               <span class="friend-avatar" aria-hidden="true">{{ entry.displayName.slice(0, 1) }}</span>
-              <div class="friend-name"><strong>{{ entry.displayName }}</strong><small>{{ tab === 0 ? '친구' : tab === 2 ? '친구 신청을 보냈어요' : '수락을 기다리고 있어요' }}</small></div>
+              <div class="friend-name"><strong>{{ entry.displayName }}</strong><small>{{ tab === 0 ? friendStatus(entry.userId) : tab === 2 ? '친구 신청을 보냈어요' : '수락을 기다리고 있어요' }}</small></div>
               <div class="friend-actions">
                 <template v-if="tab === 2"><button :disabled="saving || loading" @click="act('add', entry.userId, '친구 신청을 수락했습니다.')">수락</button><button class="secondary" :disabled="saving || loading" @click="act('delete', entry.userId, '친구 신청을 거절했습니다.')">거절</button></template>
                 <button v-if="tab === 1" class="secondary" :disabled="saving || loading" @click="act('delete', entry.userId, '보낸 신청을 취소했습니다.')">취소</button>

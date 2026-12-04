@@ -6,6 +6,7 @@ const visibleGames = computed(() => games.filter(game => `${game.title} ${game.d
 </script>
 <template>
   <main id="main-content" class="catalogue-page">
+    <div class="home-intro">
     <section class="hub-hero" aria-labelledby="hero-title">
       <div class="hero-copy">
         <p class="hero-eyebrow"><span /> JUST ONE MORE GAME</p>
@@ -19,6 +20,8 @@ const visibleGames = computed(() => games.filter(game => `${game.title} ${game.d
         <div class="hero-game-caption"><div><span>FEATURED GAME</span><strong>Snake Garden</strong></div><span class="round-arrow" aria-hidden="true">↗</span></div>
       </NuxtLink>
     </section>
+    <OnlinePlayers />
+    </div>
     <section id="games" class="game-catalogue" aria-labelledby="games-title">
       <div class="catalogue-heading"><div><p class="eyebrow">FIND YOUR NEXT GAME</p><h2 id="games-title">어떤 게임을 해볼까요?<span class="game-count">{{ games.length }}</span></h2></div>
         <label class="game-search"><span aria-hidden="true">⌕</span><span class="sr-only">게임 검색</span><input v-model="search" type="search" placeholder="게임 이름, 장르 검색" autocomplete="off"></label>
@@ -35,3 +38,16 @@ const visibleGames = computed(() => games.filter(game => `${game.title} ${game.d
     <aside class="creator-banner"><div><span class="eyebrow">MADE FOR PLAY. BUILT BY YOU.</span><h2>당신의 게임도, 이곳에서.</h2><p>직접 만든 웹 게임을 PlayHub에 연결해 보세요.</p></div><NuxtLink class="hub-button hub-button-outline" to="/guide">게임 개발 가이드 ↗</NuxtLink></aside>
   </main>
 </template>
+
+<style scoped>
+.home-intro { display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:24px; align-items:stretch; }
+.home-intro > * { min-width:0; }
+@media(min-width:1001px) {
+  .hub-hero { padding:32px; gap:24px; grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); }
+  .hero-copy h1 { font-size:40px; letter-spacing:-1.8px; }
+  .hero-copy > p:not(.hero-eyebrow) { font-size:12px; }
+  .hero-game-caption { padding:16px; }
+  .hero-game-caption strong { font-size:17px; }
+}
+@media(max-width:1000px) { .home-intro { grid-template-columns:minmax(0,1fr); } }
+</style>

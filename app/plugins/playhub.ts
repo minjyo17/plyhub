@@ -1,7 +1,7 @@
 import { createPlayHubSdk, describeError, describeGoogleError, type PlayHubUser } from '~/lib/playhub'
 import { createSessionStore, sessionKeys } from '~/lib/session-store'
 
-export default defineNuxtPlugin(nuxtApp => {
+export default defineNuxtPlugin({ name: 'playhub', setup(nuxtApp) {
   const config = useRuntimeConfig()
   const user = useState<PlayHubUser | null>('playhub-user', () => null)
   const busy = useState('playhub-auth-busy', () => false)
@@ -160,4 +160,4 @@ export default defineNuxtPlugin(nuxtApp => {
     })
   }
   return { provide: { playhub: { user, busy, error, errorCode, notice, ready, login, loginGoogle, linkGoogle, logout, client, clearError, refreshProfile, updateNickname } } }
-})
+} })
