@@ -1,5 +1,7 @@
 import { Client, type LeaderboardRecord, type Presence, Session } from '@heroiclabs/nakama-js'
 import type { SessionPersistence } from './session-store.ts'
+// 욕설 목록은 게임 SDK와 한곳에서 관리한다(게임도 강아지 이름 등에 같은 함수를 쓴다).
+import { filterProfanity } from '../../packages/game-sdk/index.js'
 
 export type GuestUser = { userId: string; displayName: string }
 export type PlayHubUser = GuestUser & { profileName: string; googleLinked: boolean; authMethod: 'device' | 'google' }
@@ -28,6 +30,19 @@ export function cleanChatText(value: unknown): string | null {
   const text = value.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim()
   return text && text.length <= MAX_CHAT_TEXT ? text : null
 }
+// 보내고 보여 줄 채팅 글: 정리 → 욕설은 음식 이름으로 → 200자 안으로.
+export function safeChatText(value: unknown): string | null {
+  const text = cleanChatText(value)
+  if (text === null) return null
+  return Array.from(filterProfanity(text)).slice(0, MAX_CHAT_TEXT).join('').trim() || null
+}
+// 채팅에 보일 이름. 게스트 기본 이름(guest_7bfe306c…)은 "게스트 7bfe"로 줄이고, 욕설은 가린다.
+export function chatName(username: string | undefined, userId: string): string {
+  const guest = /^guest_([0-9a-f]{4})[0-9a-f]*$/i.exec(username || '')?.[1]
+  if (guest) return `게스트 ${guest.toLowerCase()}`
+  if (!username) return `게스트 ${userId.replace(/-/g, '').slice(0, 4)}`
+  return filterProfanity(username)
+}
 type GuestStorage = Pick<Storage, 'getItem' | 'setItem'>
 
 const LEADERBOARDS: Record<string, string> = {
@@ -43,7 +58,8 @@ export function validateNickname(value: string): string {
   if (!/^[a-zA-Z0-9_가-힣]{2,20}$/.test(nickname)) {
     throw new AuthError('INVALID_NICKNAME', '닉네임은 한글, 영문, 숫자, 밑줄(_)로 2~20자 입력해 주세요.')
   }
-  return nickname
+  // 욕설은 음식 이름으로 바꿔서 저장한다. 바꾼 뒤에도 20자 규칙을 지킨다.
+  return Array.from(filterProfanity(nickname)).slice(0, 20).join('')
 }
 
 export function validateScore(score: number) {
@@ -438,10 +454,10 @@ export function createPlayHubSdk(options: ConnectionOptions, storage: GuestStora
       }
       const toMessage = (m: { message_id?: string; sender_id?: string; username?: string; content?: unknown; create_time?: string }): ChatMessage | null => {
         const content = m.content as { text?: unknown } | undefined
-        const text = cleanChatText(content?.text)
+        const text = safeChatText(content?.text)
         if (!m.message_id || !m.sender_id || text === null) return null
         const at = Date.parse(m.create_time || '')
-        return { id: m.message_id, text, from: { userId: m.sender_id, displayName: m.username || `guest_${m.sender_id.slice(0, 8)}` }, at: Number.isFinite(at) ? at : Date.now() }
+        return { id: m.message_id, text, from: { userId: m.sender_id, displayName: chatName(m.username, m.sender_id) }, at: Number.isFinite(at) ? at : Date.now() }
       }
       rooms.add(close)
       socket.ondisconnect = close
@@ -466,7 +482,7 @@ export function createPlayHubSdk(options: ConnectionOptions, storage: GuestStora
           async send(text: string) {
             current(expected)
             if (closed) throw new Error('Chat closed')
-            const clean = cleanChatText(text)
+            const clean = safeChatText(text)
             if (clean === null) throw new Error('Invalid chat text')
             await socket.writeChatMessage(channel.id, { text: clean })
             current(expected)

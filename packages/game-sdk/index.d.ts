@@ -48,4 +48,6 @@ export interface PlayHub {
   joinChat(key: string): Promise<Chat>
   dispose(): void
 }
+/** 욕설을 음식 이름으로 바꾼 글을 돌려준다(같은 글은 항상 같은 음식). 욕이 없으면 그대로. 강아지 이름 등 게임이 받는 글에 쓴다. */
+export function filterProfanity(text: string): string
 export function connectPlayHub(options: { platformOrigin: string; timeoutMs?: number }): Promise<PlayHub>

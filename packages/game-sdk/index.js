@@ -20,6 +20,59 @@ const validChat = value => isRecord(value) && typeof value.id === 'string' && cl
 const copyChat = value => ({ id: value.id, text: value.text, from: { userId: value.from.userId, displayName: value.from.displayName }, at: value.at })
 const validRank = value => validUser(value) && Number.isSafeInteger(value.rank) && value.rank > 0 && Number.isSafeInteger(value.score) && value.score >= 0 && value.score <= maxScore
 
+// ── 욕설 가리기 ─────────────────────────────────────────
+// 욕을 찾으면 그 부분을 음식 이름으로 바꾼다. 같은 글은 항상 같은 음식이 나온다(글로 정하는 랜덤).
+// 띄어쓰기·숫자·기호를 끼워 넣어도("씨 1 발") 찾는다. 강아지 게임이라 "새끼", "시바"는 일부러 뺐다.
+const BAD_WORDS = [
+  '시발', '씨발', '씨바', '씨빨', '시빨', '씨팔', '시팔', '씌발', '씨벌', '시벌', '쓰벌', '십발', '씹새', '씹년', '씹할', '씹창',
+  '좆', '좃같', '존나', '존내', '개새끼', '개새기', '개세끼', '개색', '개새', '병신', '븅신', '빙신', '병쉰',
+  '미친놈', '미친년', '미치년', '미친새', '지랄', '염병', '엠창', '느금', '느개비', '니애미', '애미', '썅', '쌍년', '쌍놈', '창녀', '창년',
+  'ㅅㅂ', 'ㅆㅂ', 'ㅄ', 'ㅂㅅ', 'ㅈㄴ', 'ㅈㄹ', 'ㅁㅊ',
+  'fuck', 'fck', 'fuk', 'shit', 'bitch', 'asshole', 'bastard', 'cunt', 'nigger', 'nigga',
+].sort((a, b) => b.length - a.length)
+// 욕과 글자가 겹치지만 괜찮은 말
+const OK_WORDS = ['시발점', '시발역', '시발택시']
+const FOODS = ['떡볶이', '김밥', '순대', '붕어빵', '호떡', '만두', '라면', '치킨', '피자', '비빔밥', '짜장면', '탕수육', '떡국', '호빵', '핫도그', '와플', '딸기', '바나나', '고구마', '계란말이', '군만두', '꿀떡', '약과', '식혜']
+function hashText(text) {
+  let h = 2166136261
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619)
+  return h >>> 0
+}
+const isLetter = c => !!c && /[a-zA-Z\u1100-\u11ff\u3130-\u318f\uac00-\ud7a3]/.test(c)
+/** 욕설을 음식 이름으로 바꾼 글을 돌려준다. 욕이 없으면 그대로. */
+export function filterProfanity(text) {
+  if (typeof text !== 'string' || !text) return text
+  // 한글·영문만 남긴 글과, 남긴 글자가 원래 몇 번째였는지
+  let flat = ''
+  const at = []
+  for (let i = 0; i < text.length; i++) {
+    if (isLetter(text[i])) { flat += text[i].toLowerCase(); at.push(i) }
+  }
+  const okSpans = []
+  for (const word of OK_WORDS) for (let i = flat.indexOf(word); i >= 0; i = flat.indexOf(word, i + 1)) okSpans.push([i, i + word.length])
+  const spans = []
+  for (let i = 0; i < flat.length; i++) {
+    const word = BAD_WORDS.find(w => flat.startsWith(w, i))
+    if (!word) continue
+    const end = i + word.length
+    if (okSpans.some(([a, b]) => i < b && end > a)) continue
+    const a = at[i], b = at[end - 1] + 1
+    // 띄어쓰기를 넘는 욕("씨 발")은 앞뒤가 단어 경계일 때만. "다시 발사" 같은 정상 문장은 그대로 둔다.
+    if (/\s/.test(text.slice(a, b)) && (isLetter(text[a - 1]) || isLetter(text[b]))) continue
+    spans.push([a, b])
+    i = end - 1
+  }
+  if (!spans.length) return text
+  const seed = hashText(text)
+  let out = ''
+  let last = 0
+  spans.forEach(([a, b], n) => {
+    out += text.slice(last, a) + FOODS[(seed + n * 7) % FOODS.length]
+    last = b
+  })
+  return out + text.slice(last)
+}
+
 export async function connectPlayHub({ platformOrigin, timeoutMs = 15000 } = {}) {
   let origin
   try { origin = new URL(platformOrigin) } catch { throw fail('INVALID_ORIGIN', 'platformOrigin에는 정확한 HTTP(S) 출처를 지정하세요.') }
