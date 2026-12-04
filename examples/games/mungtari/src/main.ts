@@ -6,7 +6,7 @@ import {
 import { planBotShot, type Difficulty } from './bot.ts';
 import { connection, embedded, inviteCode, inviteLink, reportHeight, saveScore } from './platform.ts';
 import { cleanName, makeCode, normalizeCode, parseMsg, CODE_LENGTH, EMOTES, type Emote, type Msg } from './online.ts';
-import type { Player, Room } from '@playhub/game-sdk';
+import type { Chat, ChatMessage, Player, Room } from '@playhub/game-sdk';
 import { img, imageUrl, isSoundOn, play, preloadImages, setSoundOn, startBgm } from './assets.ts';
 import { INK, drawBackground, drawBone, drawBubble, drawDog, drawEmoteBubble, drawFence, drawItemIcon, drawPaw } from './draw.ts';
 
@@ -317,7 +317,7 @@ window.addEventListener('keydown', (e) => {
   e.preventDefault();
 });
 window.addEventListener('keyup', (e) => {
-  if (e.code === 'Space') release();
+  if (e.code === 'Space' && !(e.target instanceof HTMLInputElement)) release();
 });
 
 document.querySelectorAll<HTMLButtonElement>('[data-level]').forEach((b) =>
@@ -476,8 +476,9 @@ function beginOnline(seed: number) {
   resetBoard(seed);
 }
 
-function enterRoom(r: Room, side: Side, hostPlayer: Player | null) {
+function enterRoom(r: Room, side: Side, hostPlayer: Player | null, code: string) {
   room = r;
+  void openChat(code);
   me = side;
   host = hostPlayer === null;
   rival = hostPlayer;
@@ -499,6 +500,7 @@ function endOnline(reason: string, iWin: boolean) {
   rival = null;
   inbox = [];
   void r?.leave();
+  closeChat();
   if (phase === 'lobby' || phase === 'menu') return showMenu(reason);
   onlineNote = reason;
   if (phase !== 'over') {
@@ -520,6 +522,7 @@ function leaveOnline(note: string) {
   rival = null;
   inbox = [];
   void r?.leave();
+  closeChat();
   showMenu(note);
 }
 
@@ -617,7 +620,7 @@ async function createRoom() {
       const r = await sdk.joinRoom(code);
       if (r.others.length === 0) {
         $('online-note').textContent = '';
-        enterRoom(r, 'left', null);
+        enterRoom(r, 'left', null, code);
         showLobby(code);
         return;
       }
@@ -650,7 +653,7 @@ async function joinByCode(raw: string) {
       return;
     }
     $('online-note').textContent = '';
-    enterRoom(r, 'right', r.others[0]);
+    enterRoom(r, 'right', r.others[0], code);
     showLobby(code);
     send({ t: 'hello', name: '' });
   } catch {
@@ -727,6 +730,100 @@ if (embedded && normalizeCode(inviteCode).length === CODE_LENGTH) {
 
 // ── 이모트 (친구 대전) ─────────────────────────────────
 // 판정과 상관없는 보여주기용. 정해진 이모지만 보내고, 연타는 쿨타임으로 막는다.
+// ── 친구 대전 채팅 ───────────────────────────────────
+// 방 코드를 채팅 키로 쓴다. 방에 들어가면 열고, 방을 나가면 닫는다.
+// 받은 글은 다른 사람이 쓴 것이라 반드시 textContent로만 넣는다.
+const CHAT_KEEP = 50; // 화면에 남기는 메시지 수
+let chat: Chat | null = null;
+let chatTicket = 0;
+const chatEl = $('chat');
+const chatLog = $('chat-log');
+const chatInput = $<HTMLInputElement>('chat-input');
+const chatSend = $<HTMLButtonElement>('chat-send');
+
+function chatLine(text: string, cls: string, who?: string) {
+  const li = document.createElement('li');
+  li.className = cls;
+  if (who) {
+    const b = document.createElement('b');
+    b.textContent = who;
+    li.appendChild(b);
+  }
+  li.appendChild(document.createTextNode(text));
+  const atBottom = chatLog.scrollHeight - chatLog.scrollTop - chatLog.clientHeight < 24;
+  chatLog.appendChild(li);
+  while (chatLog.children.length > CHAT_KEEP) chatLog.firstElementChild!.remove();
+  if (atBottom || cls === 'mine') chatLog.scrollTop = chatLog.scrollHeight;
+}
+
+function showChatMessage(m: ChatMessage) {
+  const mine = m.from.userId === myId;
+  chatLine(m.text, mine ? 'mine' : '', mine ? undefined : m.from.displayName);
+}
+
+async function openChat(code: string) {
+  closeChat();
+  const ticket = ++chatTicket;
+  const sdk = await connection;
+  if (!sdk || ticket !== chatTicket) return;
+  chatLog.replaceChildren();
+  chatEl.hidden = false;
+  chatInput.disabled = chatSend.disabled = true;
+  chatLine('채팅에 연결하는 중…', 'note');
+  try {
+    const c = await sdk.joinChat(code);
+    if (ticket !== chatTicket) { void c.leave(); return; }
+    chat = c;
+    chatLog.replaceChildren();
+    for (const m of c.history) showChatMessage(m);
+    chatLine(c.history.length ? '— 지난 대화 —' : '친구와 채팅할 수 있어요', 'note');
+    c.onMessage(showChatMessage);
+    c.onClose(() => {
+      if (chat !== c) return;
+      chat = null;
+      chatInput.disabled = chatSend.disabled = true;
+      chatLine('채팅 연결이 끊겼어요', 'note');
+    });
+    chatInput.disabled = chatSend.disabled = false;
+  } catch {
+    if (ticket !== chatTicket) return;
+    chatLog.replaceChildren();
+    chatLine('채팅에 연결하지 못했어요. 게임은 계속할 수 있어요.', 'note');
+  }
+}
+
+function closeChat() {
+  chatTicket++;
+  const c = chat;
+  chat = null;
+  void c?.leave();
+  chatEl.hidden = true;
+  chatInput.value = '';
+}
+
+async function sendChat() {
+  const text = chatInput.value.trim();
+  if (!chat || !text) return;
+  chatSend.disabled = true;
+  try {
+    await chat.send(text);
+    chatInput.value = '';
+  } catch (e) {
+    const code = (e as { code?: string }).code;
+    chatLine(code === 'RATE_LIMITED' ? '너무 빨리 보내고 있어요. 잠깐 쉬었다 보내 주세요.' : '보내지 못했어요. 다시 시도해 주세요.', 'note');
+  } finally {
+    chatSend.disabled = !chat;
+  }
+}
+
+chatSend.addEventListener('click', () => void sendChat());
+chatInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.isComposing) {
+    e.preventDefault();
+    void sendChat();
+  } else if (e.key === 'Escape') chatInput.blur();
+});
+
 const EMOTE_COOLDOWN = 1.2; // 보낸 뒤 다음 이모트까지 (초)
 const EMOTE_LIFE = 2.2; // 강아지 머리 위에 떠 있는 시간 (초)
 const EMOTE_MAX = 3; // 한 강아지 위에 동시에 띄우는 최대 개수

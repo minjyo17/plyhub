@@ -72,6 +72,21 @@ canvas { display: block; width: 100%; aspect-ratio: 1000 / 560; touch-action: no
 .emotes button:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 0 0 #4a3428; }
 .emotes button:disabled { opacity: 0.45; cursor: default; }
 
+/* 친구 대전 채팅 */
+.chat { margin-top: 12px; border: 3px solid #4a3428; border-radius: 14px; background: #fffaf1; padding: 8px 10px 10px; }
+.chat[hidden] { display: none; }
+.chat-log { list-style: none; margin: 0 0 8px; padding: 0 2px; height: 128px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.chat-log li { max-width: 80%; align-self: flex-start; padding: 4px 10px; border-radius: 12px; background: #f1e4cc; overflow-wrap: anywhere; line-height: 1.4; }
+.chat-log li b { font-weight: 700; margin-right: 6px; }
+.chat-log li.mine { align-self: flex-end; background: #ffe39a; }
+.chat-log li.note { align-self: center; background: none; color: #7a6352; font-size: 13px; padding: 0; }
+.chat-row { display: flex; gap: 8px; }
+.chat-row input { flex: 1; min-width: 0; font: inherit; font-size: 16px; padding: 8px 12px; border: 2px solid #4a3428; border-radius: 10px; background: #fff; color: #4a3428; }
+.chat-row input:focus-visible { outline: 3px solid #f2b84b; outline-offset: 1px; }
+.chat-row button { font: inherit; font-weight: 700; padding: 8px 14px; min-height: 44px; border: 3px solid #4a3428; border-radius: 10px; background: #f2b84b; color: #4a3428; cursor: pointer; box-shadow: 0 3px 0 #4a3428; }
+.chat-row button:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 0 0 #4a3428; }
+.chat-row button:disabled { opacity: 0.5; cursor: default; }
+
 .hint { margin: 16px 0 0; text-align: center; font-size: 14px; color: #7a6352; min-height: 1.2em; }
 
 /* 메뉴·결과 카드 */

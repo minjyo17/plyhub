@@ -91,6 +91,13 @@
       <button id="sound" class="sound" type="button">소리 켜짐</button>
     </footer>
     <div id="emotes" class="emotes" aria-label="이모트 보내기" hidden></div>
+    <section id="chat" class="chat" aria-label="친구와 채팅" hidden>
+      <ol id="chat-log" class="chat-log" aria-live="polite"></ol>
+      <div class="chat-row">
+        <input id="chat-input" maxlength="200" placeholder="친구에게 한마디 (Enter로 보내기)" autocomplete="off" aria-label="채팅 입력">
+        <button id="chat-send" type="button">보내기</button>
+      </div>
+    </section>
     <p id="hint" class="hint">꾸욱 눌러서 힘을 모으고, 떼면 던져요</p>
   </main>
   <script type="module" src="./src/main.ts"></script>
