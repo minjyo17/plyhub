@@ -53,6 +53,7 @@ function launch() {
       submitScore: (id, score) => sdk.submitScore(id, score),
       getTop: (id, limit) => sdk.getTop(id, limit),
       joinRoom: (id, code, handlers) => sdk.joinRoom(id, code, handlers),
+      joinChat: (id, key, handlers) => sdk.joinChat(id, key, handlers),
       onConnect: () => { connected.value = true; connectionError.value = ''; clearTimeout(connectTimer) },
       onSaved: score => { savedMessage.value = `최근 저장: ${score}점 · 최고 기록에 반영했어요.`; refreshKey.value++ },
     })

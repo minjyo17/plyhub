@@ -11,6 +11,10 @@ const ranking = await playhub.getTop(10)
 const room = await playhub.joinRoom('K7Q2X9')
 room.onMessage((data, from) => console.log(from.displayName, data))
 await room.send({ hello: true })
+// 채팅: 같은 키(보통 방 코드)로 들어온 사람끼리. 내가 보낸 것도 onMessage로 돌아온다
+const chat = await playhub.joinChat('K7Q2X9')
+chat.onMessage(m => { line.textContent = `${m.from.displayName}: ${m.text}` })
+await chat.send('ㅋㅋ 빗나감')
 playhub.dispose()
 ```
 
