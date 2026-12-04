@@ -16,6 +16,8 @@ const params = new URLSearchParams(location.search);
 const platformOrigin = params.get('platformOrigin') ?? '';
 /** 초대 링크로 열렸을 때 포털이 넘겨 준 방 코드 (없으면 빈 문자열). */
 export const inviteCode = params.get('room') ?? '';
+/** 포털 상세의 "친구 초대"로 열렸으면 방을 바로 만든다. */
+export const createInviteRoom = params.get('createRoom') === '1';
 
 /** 친구에게 보낼 초대 링크. 포털 플레이 페이지 주소에 방 코드를 붙인다. */
 export function inviteLink(gameId: string, code: string): string {

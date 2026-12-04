@@ -42,10 +42,10 @@ export const games = [{
   rules: ['턴마다 주사위를 최대 세 번 굴리고, 빈 점수 항목 하나에 기록해요.', '상단 점수 63점 이상이면 보너스 35점. 가장 높은 총점이 승리해요.', '완주한 대전 기록만 랭킹에 저장돼요. 기권·미완주·혼자 연습은 제외돼요.'],
   urlKey: 'yachtGameUrl', frameHeight: 1800,
 }, {
-  // 지금은 나 + 컴퓨터 강아지들. 온라인 팀 대전이 붙으면 multiplayer: true로 바꾼다.
-  id: 'bath-dodge', multiplayer: false, maxPlayers: 1, title: '목욕 싫어 멍!', subtitle: '물줄기 피해서, 친구 구하기.',
+  // 혼자(컴퓨터 강아지들과) 또는 친구와 온라인 팀 대전 (2:2, 3:3, 빈자리는 컴퓨터)
+  id: 'bath-dodge', multiplayer: true, maxPlayers: 6, title: '목욕 싫어 멍!', subtitle: '물줄기 피해서, 친구 구하기.',
   description: '빨강 팀과 파랑 팀 강아지들이 목욕 도구 보스의 공격을 피해 끝까지 버텨요.',
-  genre: '팀 피하기', tags: ['피하기', '팀전', '봇 대전'],
+  genre: '팀 피하기', tags: ['피하기', '팀전', '친구 대전'],
   controls: '방향키 · WASD 이동 · Space 대시 · 화면 끌기',
   controlsNote: '쓰러진 팀원 옆에 잠깐 서 있으면 다시 살아나요',
   aboutTitle: '목욕은 싫어, 친구는 좋아.',

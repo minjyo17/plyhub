@@ -58,6 +58,43 @@ h1, h2 { margin: 0 0 6px; font-size: 30px; font-weight: 900; }
 .hint { flex: 1; font-size: 13px; color: #7a6352; }
 .sound { padding: 6px 10px; font-size: 12px; }
 
+/* 친구와 하기 */
+.modes.online button { min-width: 150px; font-size: 16px; }
+.code-row { display: flex; gap: 8px; justify-content: center; margin-top: 8px; }
+.code-row input, .chat-row input {
+  font: inherit; font-size: 16px; padding: 8px 12px; border: 3px solid #4a3428; border-radius: 12px; background: #fff;
+  color: #4a3428; -webkit-user-select: text; user-select: text;
+}
+.code-row input { width: 170px; text-transform: uppercase; letter-spacing: 2px; text-align: center; font-weight: 800; }
+.code-row button, .small, .chat-row button {
+  font: inherit; font-weight: 800; color: #4a3428; cursor: pointer; border: 3px solid #4a3428; border-radius: 12px; background: #fffaf1;
+}
+.code-row button { padding: 8px 14px; font-size: 16px; }
+.small { padding: 3px 8px; font-size: 12px; margin-left: 6px; }
+.modes button:disabled { opacity: .45; cursor: default; transform: none; }
+.card.wide { width: min(620px, 100%); }
+.code { letter-spacing: 3px; font-size: 20px; }
+.teams { display: flex; gap: 12px; margin: 6px 0; }
+.team { flex: 1; border: 3px solid #4a3428; border-radius: 14px; padding: 6px 10px 8px; text-align: left; }
+.team h3 { margin: 0 0 4px; font-size: 15px; text-align: center; }
+.team.red { background: #ffe5dc; }
+.team.blue { background: #dcecff; }
+.team ol { list-style: none; margin: 0; padding: 0; font-size: 14px; }
+.team li { display: flex; justify-content: space-between; gap: 6px; padding: 4px 6px; border-radius: 8px; }
+.team li.me { background: rgba(255, 255, 255, .7); font-weight: 800; }
+.team li.bot { color: #9a8575; }
+.team li .tag { font-size: 12px; white-space: nowrap; }
+
+.chat { margin-top: 10px; border: 3px solid #4a3428; border-radius: 14px; background: #fffaf1; padding: 8px 10px; }
+.chat-log { list-style: none; margin: 0 0 8px; padding: 0 2px; height: 110px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.chat-log li { max-width: 80%; align-self: flex-start; padding: 4px 10px; border-radius: 12px; background: #f1e4cc; overflow-wrap: anywhere; line-height: 1.4; -webkit-user-select: text; user-select: text; }
+.chat-log li.mine { align-self: flex-end; background: #ffe39a; }
+.chat-log li.note { align-self: center; background: none; color: #7a6352; font-size: 12px; }
+.chat-log li b { margin-right: 6px; }
+.chat-row { display: flex; gap: 8px; }
+.chat-row input { flex: 1; font-size: 14px; padding: 6px 10px; }
+.chat-row button { padding: 6px 14px; }
+
 /* 휴대폰: 대시 버튼을 크게 보여 준다 */
 @media (pointer: coarse) {
   .dash { display: inline-block; }
