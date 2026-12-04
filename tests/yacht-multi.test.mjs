@@ -8,18 +8,22 @@ function fixture(count=2) {
  let now=1000000
  const ctx=vm.createContext({Date:{now:()=>now}})
  vm.runInContext(ts.transpileModule(readFileSync(new URL('../infra/nakama/src/yacht.ts',import.meta.url),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES5,module:ts.ModuleKind.None}}).outputText,ctx)
+ const rows=new Map(),ranks=[]
  const messages=[],nk={accountGetId:id=>({user:{username:`Player ${id}`}}),uuidv4:()=> '00000005-0000-4000-8000-000000000000',binaryToString:data=>new TextDecoder().decode(data)}
+ nk.storageRead=refs=>refs.map(r=>rows.get(r.collection+'/'+r.userId+'/'+r.key)).filter(Boolean)
+ nk.storageWrite=refs=>{for(const r of refs)rows.set(r.collection+'/'+r.userId+'/'+r.key,{...r,value:structuredClone(r.value)});return refs.map(()=>({version:'v'}))}
+ nk.leaderboardRecordWrite=(...args)=>ranks.push(args)
  const dispatcher={broadcastMessage:(code,text,to)=>messages.push({code,...JSON.parse(text),to})}
  const handler=ctx.yachtMatch
- let state=handler.matchInit({},null,nk,{code:'ABC234',host:'p0'}).state
+ let state=handler.matchInit({matchId:'test-match.node'},null,nk,{code:'ABC234',host:'p0'}).state
  const presence=(id,session=id)=>({userId:id,sessionId:session,username:id,node:'test'})
  const join=(id,session=id)=>{const p=presence(id,session);const result=handler.matchJoinAttempt({},null,nk,dispatcher,0,state,p,{});if(result.accept)handler.matchJoin({},null,nk,dispatcher,0,state,[p]);return result}
- const send=(id,action,extra={},session=id)=>{const before=messages.length;handler.matchLoop({},null,nk,dispatcher,0,state,[{sender:presence(id,session),opCode:1,data:new TextEncoder().encode(JSON.stringify({action,revision:state.revision,...extra}))}]);return messages.slice(before)}
+ const send=(id,action,extra={},session=id)=>{const before=messages.length;handler.matchLoop({},{warn(){}},nk,dispatcher,0,state,[{sender:presence(id,session),opCode:1,data:new TextEncoder().encode(JSON.stringify({action,revision:state.revision,...extra}))}]);return messages.slice(before)}
  const leave=(id,session=id)=>handler.matchLeave({},null,nk,dispatcher,0,state,[presence(id,session)])
- const tick=(ms)=>{now+=ms;return handler.matchLoop({},null,nk,dispatcher,0,state,[])}
+ const tick=(ms)=>{now+=ms;return handler.matchLoop({},{warn(){}},nk,dispatcher,0,state,[])}
  for(let i=0;i<count;i++)assert.equal(join(`p${i}`).accept,true)
  const start=()=>{for(const p of state.players)send(p.userId,'ready',{ready:true});send('p0','start')}
- return {ctx,handler,nk,state,messages,join,send,leave,tick,start}
+ return {ctx,handler,nk,rows,ranks,state,messages,join,send,leave,tick,start}
 }
 test('authoritative yacht: solo and server scoring agree for every dice combination',()=>{
  const f=fixture(0)
@@ -97,4 +101,37 @@ test('authoritative yacht: timeouts record zero and two consecutive misses forfe
 test('authoritative yacht: transfers lobby host and expires empty rooms',()=>{
  const f=fixture();f.leave('p0');assert.equal(f.state.host,'p1');assert.equal(f.state.players.length,1)
  f.leave('p1');assert.equal(f.tick(90001),null)
+})
+
+test('yacht invitations use server capacity/phase and follow lobby host succession',()=>{
+ const f=fixture(3),signal=data=>JSON.parse(f.handler.matchSignal({},null,f.nk,null,0,f.state,JSON.stringify(data)).data)
+ assert.equal(signal({action:'invite',hostId:'p0'}).joinable,true)
+ assert.equal(signal({action:'invite',hostId:'p1'}),null)
+ f.join('p3');assert.equal(signal({action:'invite',hostId:'p0'}).joinable,false)
+ f.leave('p0');assert.equal(f.state.host,'p1');assert.equal(signal({action:'invite',hostId:'p0'}),null)
+ assert.equal(f.rows.get('playhub_friend_rooms/p1/host').value.hostId,'p1')
+ for(const p of f.state.players)f.send(p.userId,'ready',{ready:true})
+ f.send('p1','start');assert.equal(signal({action:'invite',hostId:'p1'}).joinable,false)
+ assert.equal(signal({action:'resume',userId:'p2',linkId:f.state.linkId}).matchId,f.state.matchId)
+ assert.equal(signal({action:'resume',userId:'newcomer',linkId:f.state.linkId}),null)
+ f.leave('p2');f.tick(60000);assert.equal(signal({action:'resume',userId:'p2',linkId:f.state.linkId}),null)
+})
+test('completed authoritative results persist once; forfeit and incomplete games never rank',()=>{
+ const f=fixture(4);f.start()
+ for(const {id} of CATEGORIES)for(let i=0;i<4;i++){f.send(`p${i}`,'roll');f.send(`p${i}`,'score',{category:id})}
+ assert.equal(f.state.rankingStatus,'saved');assert.equal(f.ranks.length,4)
+ for(const args of f.ranks){assert.equal(args[0],'playhub-yacht');assert.ok(args[3]<=375)}
+ f.tick(10000);f.send('p0','sync');assert.equal(f.ranks.length,4)
+ const short=fixture();short.start();short.send('p0','abandon')
+ assert.equal(short.state.rankingStatus,'ineligible');assert.equal(short.ranks.length,0)
+})
+test('ranking write failures retry from persisted results and skip confirmed receipts',()=>{
+ const f=fixture();f.start();let calls=0
+ const write=f.nk.leaderboardRecordWrite
+ f.nk.leaderboardRecordWrite=(...args)=>{if(++calls===2)throw Error('temporary');return write(...args)}
+ for(const {id} of CATEGORIES)for(let i=0;i<2;i++){f.send(`p${i}`,'roll');f.send(`p${i}`,'score',{category:id})}
+ assert.equal(f.state.rankingStatus,'pending');assert.equal(f.ranks.length,1)
+ f.tick(9999);assert.equal(f.ranks.length,1)
+ f.tick(1);assert.equal(f.ranks.length,2);assert.equal(f.state.rankingStatus,'saved')
+ assert.equal(f.ranks.filter(r=>r[1]==='p0').length,1)
 })

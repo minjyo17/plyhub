@@ -345,3 +345,22 @@ test('explicit creation is forwarded only for yacht and validated by the public 
   browser.respond(request,{code:'ABC234',others:[]});await joining
  }finally{sdk?.dispose();browser.restore()}
 })
+
+test('yacht server snapshots control portal invite capacity and notify ranking saves once',async()=>{
+ let handlers;const changes=[],saved=[]
+ const h=setup({gameId:'yacht',onRoomChange:r=>changes.push(r),onSaved:s=>saved.push(s),joinRoom:async(_id,_code,events)=>{handlers=events;return {matchId:'match',others:[],send:async()=>{},leave:async()=>{}}}})
+ await h.send(envelope('connect'));await h.send(envelope('joinRoom',{code:'ABC234'}))
+ const players=[{...user,connected:true,total:20,scores:Object.fromEntries(Array.from({length:13},(_,i)=>[i,0]))},{userId:'friend',displayName:'Friend',connected:true}]
+ const state={code:'ABC234',host:user.userId,phase:'lobby',players}
+ handlers.onData({type:'state',state},{userId:'peer',displayName:'Peer'})
+ assert.equal(changes.at(-1).joinable,false)
+ handlers.onData({type:'state',state},{userId:'server',displayName:'Server'})
+ assert.equal(changes.at(-1).joinable,true);assert.equal(changes.at(-1).others.length,1)
+ handlers.onData({type:'state',state:{...state,players:[...players,{userId:'p3',displayName:'3',connected:true},{userId:'p4',displayName:'4',connected:true}]}},{userId:'server',displayName:'Server'})
+ assert.equal(changes.at(-1).joinable,false)
+ handlers.onData({type:'state',state:{...state,phase:'playing'}},{userId:'server',displayName:'Server'})
+ assert.equal(changes.at(-1).joinable,false)
+ for(let i=0;i<2;i++)handlers.onData({type:'state',state:{...state,phase:'finished',rankingStatus:'saved'}},{userId:'server',displayName:'Server'})
+ assert.deepEqual(saved,[20])
+ h.dispose()
+})

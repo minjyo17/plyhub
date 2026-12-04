@@ -4,7 +4,7 @@
 var YACHT_KEYS = ['ones','twos','threes','fours','fives','sixes','threeKind','fourKind','fullHouse','smallStraight','largeStraight','yacht','chance'];
 var YACHT_SYSTEM = '00000000-0000-0000-0000-000000000000';
 interface YachtPlayer { userId: string; displayName: string; presence: nkruntime.Presence | null; ready: boolean; scores: {[key: string]: number}; disconnectedAt: number; forfeited: boolean; missed: number; }
-interface YachtState { code: string; host: string; phase: string; players: YachtPlayer[]; dice: number[]; held: boolean[]; rolls: number; turn: number; revision: number; deadline: number; createdAt: number; finishedAt: number; emptyAt: number; reason: string; }
+interface YachtState { matchId: string; linkId: string; rankingStatus: string; nextSaveAt: number; code: string; host: string; phase: string; players: YachtPlayer[]; dice: number[]; held: boolean[]; rolls: number; turn: number; revision: number; deadline: number; createdAt: number; finishedAt: number; emptyAt: number; reason: string; }
 function yachtScore(dice: number[], key: string): number {
   var counts = [0,0,0,0,0,0,0], sum = 0, i: number;
   for (i = 0; i < dice.length; i++) { counts[dice[i]]++; sum += dice[i]; }
@@ -36,7 +36,7 @@ function yachtAdvance(s: YachtState) {
   yachtResetTurn(s);
 }
 function yachtSnapshot(s: YachtState) {
-  return { type: 'state', state: { code: s.code, host: s.host, phase: s.phase, revision: s.revision, dice: s.dice, held: s.held, rolls: s.rolls, turnUserId: s.players[s.turn] ? s.players[s.turn].userId : '', deadline: s.deadline, serverTime: Date.now(), reason: s.reason,
+  return { type: 'state', state: { rankingStatus: s.rankingStatus, code: s.code, host: s.host, phase: s.phase, revision: s.revision, dice: s.dice, held: s.held, rolls: s.rolls, turnUserId: s.players[s.turn] ? s.players[s.turn].userId : '', deadline: s.deadline, serverTime: Date.now(), reason: s.reason,
     players: s.players.map(function(p) { return { userId: p.userId, displayName: p.displayName, ready: p.ready, connected: !!p.presence, scores: p.scores, total: yachtTotal(p.scores), forfeited: p.forfeited, reconnectUntil: p.presence ? 0 : p.disconnectedAt + 60000 }; }) } };
 }
 function yachtBroadcast(s: YachtState, d: nkruntime.MatchDispatcher) { s.revision++; d.broadcastMessage(2, JSON.stringify(yachtSnapshot(s))); }
@@ -66,7 +66,7 @@ var rpcYachtRoom: nkruntime.RpcFunction = function(ctx, _logger, nk, payload) {
 };
 
 var yachtMatchInit: nkruntime.MatchInitFunction<YachtState> = function(_ctx,_logger,_nk,params) {
-    return {state:{code:params.code,host:params.host,phase:'lobby',players:[],dice:[0,0,0,0,0],held:[false,false,false,false,false],rolls:0,turn:0,revision:0,deadline:0,createdAt:Date.now(),finishedAt:0,emptyAt:Date.now(),reason:''},tickRate:5,label:JSON.stringify({game:'yacht'})};
+    return {state:{matchId:_ctx.matchId || '',linkId:_nk.uuidv4().replace(/-/g,''),rankingStatus:'none',nextSaveAt:0,code:params.code,host:params.host,phase:'lobby',players:[],dice:[0,0,0,0,0],held:[false,false,false,false,false],rolls:0,turn:0,revision:0,deadline:0,createdAt:Date.now(),finishedAt:0,emptyAt:Date.now(),reason:''},tickRate:5,label:JSON.stringify({game:'yacht'})};
   };
 
 var yachtMatchJoinAttempt: nkruntime.MatchJoinAttemptFunction<YachtState> = function(_ctx,_logger,nk,_d,_tick,s,presence) {
@@ -82,22 +82,53 @@ var yachtMatchJoinAttempt: nkruntime.MatchJoinAttemptFunction<YachtState> = func
     if (s.players.length >= 4) return deny('4명이 모두 모였습니다.');
     if (!s.players.length && presence.userId !== s.host) return deny('방장이 먼저 입장해야 합니다.');
     var user = nk.accountGetId(presence.userId).user;
-    s.players.push({userId:presence.userId,displayName:(user.displayName || user.username || '플레이어').slice(0,40),presence:presence,ready:false,scores:{},disconnectedAt:0,forfeited:false,missed:0});
+    s.players.push({userId:presence.userId,displayName:(user.username || '플레이어').slice(0,40),presence:presence,ready:false,scores:{},disconnectedAt:0,forfeited:false,missed:0});
     return {state:s,accept:true};
   };
 
-var yachtMatchJoin: nkruntime.MatchJoinFunction<YachtState> = function(_ctx,_logger,_nk,d,_tick,s) { s.emptyAt = 0; yachtBroadcast(s,d); return {state:s}; };
+// Only the match writes invite metadata; clients cannot mark a started match joinable.
+function yachtInviteRoom(s: YachtState): PlayHubInviteRoom | null {
+  var host = s.players.filter(function(p) { return p.userId === s.host; })[0];
+  if (!host || !host.presence) return null;
+  return {gameId:'yacht',code:s.code,matchId:s.matchId,hostId:s.host,hostName:host.displayName,
+    sessionId:host.presence.sessionId,createdAt:s.createdAt,joinable:s.phase==='lobby' && s.players.length<4,linkId:s.linkId};
+}
+function yachtSyncInvite(nk: nkruntime.Nakama, s: YachtState) {
+  var room=yachtInviteRoom(s);
+  if(room) nk.storageWrite([{collection:'playhub_friend_rooms',key:'host',userId:s.host,value:room,permissionRead:0,permissionWrite:0}]);
+}
+function yachtSaveResults(nk: nkruntime.Nakama, logger: nkruntime.Logger, s: YachtState): boolean {
+  if(s.phase!=='finished' || s.rankingStatus==='saved' || s.rankingStatus==='ineligible' || Date.now()<s.nextSaveAt) return false;
+  var eligible=s.players.filter(function(p){return !p.forfeited && yachtOpen(p).length===0;});
+  if(!eligible.length){s.rankingStatus='ineligible';return true;}
+  s.nextSaveAt=Date.now()+10000;s.rankingStatus='pending';
+  try {
+    for(var i=0;i<eligible.length;i++) {
+      var p=eligible[i], ref={collection:'playhub_yacht_results',key:s.matchId,userId:p.userId}, rows=nk.storageRead([ref]);
+      if(rows.length && rows[0].value.ranked===true) continue;
+      var value={matchId:s.matchId,code:s.code,scores:p.scores,total:yachtTotal(p.scores),completedAt:s.finishedAt,ranked:false};
+      if(!rows.length) nk.storageWrite([{collection:ref.collection,key:ref.key,userId:ref.userId,value:value,permissionRead:0,permissionWrite:0,version:'*'}]);
+      // BEST is score-idempotent if a process stops between this write and its receipt.
+      nk.leaderboardRecordWrite('playhub-yacht',p.userId,p.displayName,value.total,0,{matchId:s.matchId});
+      value.ranked=true;
+      nk.storageWrite([{collection:ref.collection,key:ref.key,userId:ref.userId,value:value,permissionRead:0,permissionWrite:0}]);
+    }
+    s.rankingStatus='saved';
+  } catch (_) { logger.warn('Lucky Dice result save pending; retrying in 10 seconds.'); }
+  return true;
+}
+var yachtMatchJoin: nkruntime.MatchJoinFunction<YachtState> = function(_ctx,_logger,nk,d,_tick,s) { s.emptyAt=0; yachtSyncInvite(nk,s); yachtBroadcast(s,d); return {state:s}; };
 
-var yachtMatchLeave: nkruntime.MatchLeaveFunction<YachtState> = function(_ctx,_logger,_nk,d,_tick,s,presences) {
+var yachtMatchLeave: nkruntime.MatchLeaveFunction<YachtState> = function(_ctx,_logger,nk,d,_tick,s,presences) {
     for (var i=0;i<presences.length;i++) for (var j=0;j<s.players.length;j++) {
       var p = s.players[j]; if (p.presence && p.presence.sessionId === presences[i].sessionId) { p.presence=null;p.disconnectedAt=Date.now();p.ready=false; }
     }
     if (s.phase === 'lobby') {
       s.players = s.players.filter(function(p) { return !!p.presence; });
-      if (!s.players.some(function(p) { return p.userId === s.host; }) && s.players.length) s.host=s.players[0].userId;
+      if (!s.players.some(function(p) { return p.userId === s.host; }) && s.players.length) {s.host=s.players[0].userId;s.linkId=nk.uuidv4().replace(/-/g,'');}
     }
     if (!s.players.some(function(p) { return !!p.presence; })) s.emptyAt=Date.now();
-    yachtBroadcast(s,d); return {state:s};
+    yachtSyncInvite(nk,s); yachtBroadcast(s,d); return {state:s};
   };
 
 var yachtMatchLoop: nkruntime.MatchLoopFunction<YachtState> = function(_ctx,_logger,nk,d,_tick,s,messages) {
@@ -155,12 +186,24 @@ var yachtMatchLoop: nkruntime.MatchLoopFunction<YachtState> = function(_ctx,_log
         yachtBroadcast(s,d);
       } catch(error) { d.broadcastMessage(3,JSON.stringify({type:'error',message:error instanceof Error?error.message:'요청을 처리하지 못했습니다.'}),[msg.sender]); }
     }
+    if(yachtSaveResults(nk,_logger,s)) yachtBroadcast(s,d);
     return {state:s};
   };
 
 var yachtMatchTerminate: nkruntime.MatchTerminateFunction<YachtState> = function(_ctx,_logger,_nk,d,_tick,s) { yachtFinish(s,'서버가 재시작됩니다. 새 방에서 다시 시작해 주세요.');yachtBroadcast(s,d);return {state:s}; };
 
-var yachtMatchSignal: nkruntime.MatchSignalFunction<YachtState> = function(_ctx,_logger,_nk,_d,_tick,s) {return {state:s};};
+var yachtMatchSignal: nkruntime.MatchSignalFunction<YachtState> = function(_ctx,_logger,_nk,_d,_tick,s,data) {
+  var request=JSON.parse(data), room=yachtInviteRoom(s);
+  if(request.action==='resume' && request.linkId===s.linkId) {
+    var member=s.players.filter(function(p){return p.userId===request.userId;})[0];
+    if(member && !member.forfeited && (member.presence || Date.now()-member.disconnectedAt<60000)) {
+      // Existing participants may reload their original invite URL after the match starts.
+      if(!room) {var host=s.players.filter(function(p){return p.userId===s.host;})[0];room={gameId:'yacht',code:s.code,matchId:s.matchId,hostId:s.host,hostName:host?host.displayName:'플레이어',sessionId:'',createdAt:s.createdAt,joinable:false,linkId:s.linkId};}
+      return {state:s,data:JSON.stringify(room)};
+    }
+  }
+  return {state:s,data:JSON.stringify(request.action==='invite' && room && room.hostId===request.hostId ? room : null)};
+};
 
 var yachtMatch: nkruntime.MatchHandler<YachtState> = {
   matchInit: yachtMatchInit,

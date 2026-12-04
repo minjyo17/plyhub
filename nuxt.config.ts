@@ -10,6 +10,7 @@ export default defineNuxtConfig({
         snakeGameUrl: 'https://plyhub-gh71.vercel.app',
         cosmicMergeGameUrl: 'https://plyhub-hssa.vercel.app',
         mungtariGameUrl: 'https://mungtari.vercel.app',
+        yachtGameUrl: '', // Set NUXT_PUBLIC_YACHT_GAME_URL after the game is deployed.
       },
     },
   },
@@ -20,6 +21,7 @@ export default defineNuxtConfig({
       snakeGameUrl: 'http://127.0.0.1:3318',
       cosmicMergeGameUrl: 'http://127.0.0.1:3319',
       mungtariGameUrl: 'http://127.0.0.1:3320',
+      yachtGameUrl: 'http://127.0.0.1:3321',
       // Client connection key, never a console password or session signing key.
       nakamaServerKey: 'playhub-local-server-key',
     },

@@ -4,7 +4,7 @@ import {openYachtRoom} from '../app/lib/yacht-room.ts'
 import assert from 'node:assert/strict'
 import {randomUUID, randomInt} from 'node:crypto'
 const client=new Client('playhub-local-server-key','127.0.0.1','7350',false)
-const peers=[],code='T'+Array.from({length:5},()=> 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[randomInt(31)]).join('')
+const peers=[],code='T'+Array.from({length:5},()=> 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[randomInt(32)]).join('')
 const keys=['ones','twos','threes','fours','fives','sixes','threeKind','fourKind','fullHouse','smallStraight','largeStraight','yacht','chance']
 const wait=async predicate=>{const end=Date.now()+8000;while(!predicate()){if(Date.now()>end)throw Error('Timed out waiting for authoritative state');await new Promise(r=>setTimeout(r,20))}}
 async function connect(peer,id){
@@ -31,13 +31,24 @@ try {
  for(let i=0;i<5;i++)peers.push({session:await client.authenticateDevice(`yacht-test-${randomUUID()}`,true,`yacht_test_${randomUUID().slice(0,8)}`),errors:[],state:null,socket:null,matchId:''})
  const created=await client.rpc(peers[0].session,'playhub_yacht_room',{code,create:true})
  const id=created.payload.matchId
- for(let i=0;i<4;i++){peers[i].matchId=id;await connect(peers[i],id)}
+ peers[0].matchId=id;await connect(peers[0],id)
+ const link=(await client.rpc(peers[0].session,'playhub_invites',{action:'share',matchId:id})).payload.token
+ assert.equal((await client.rpc(peers[1].session,'playhub_invites',{action:'resolve',token:link})).payload.room.matchId,id)
+ for(let i=1;i<4;i++){
+  if(i===3)assert.equal((await client.rpc(peers[4].session,'playhub_invites',{action:'resolve',token:link})).payload.room.matchId,id)
+  peers[i].matchId=id;await connect(peers[i],id)
+ }
+ await assert.rejects(client.rpc(peers[4].session,'playhub_invites',{action:'resolve',token:link}))
+ console.log('PASS: server-owned invite link allows 3-player lobby and rejects full room')
  await wait(()=>peers.slice(0,4).every(p=>p.state?.players.length===4))
  let denied=false
  try{await connect(peers[4],id)}catch{denied=true}finally{peers[4].socket?.disconnect(false)}
  assert.equal(denied,true);console.log('PASS: 4 players join; fifth player rejected')
  for(let i=0;i<4;i++)await command(peers[i],'ready',{ready:true})
  await command(peers[0],'start');assert.equal(peers[0].state.phase,'playing')
+ await assert.rejects(client.rpc(peers[4].session,'playhub_invites',{action:'resolve',token:link}))
+ assert.equal((await client.rpc(peers[1].session,'playhub_invites',{action:'resolve',token:link})).payload.room.matchId,id)
+ await assert.rejects(client.writeLeaderboardRecord(peers[0].session,'playhub-yacht',{score:'375'}))
  const errors=peers[1].errors.length
  await peers[1].socket.sendMatchState(id,1,JSON.stringify({action:'roll',revision:peers[1].state.revision}))
  await wait(()=>peers[1].errors.length>errors);assert.equal(peers[0].state.rolls,0)
@@ -52,7 +63,13 @@ try {
   await command(peers[i],'score',{category,score:9999})
  }
  assert.ok(peers.slice(0,4).every(p=>p.state.phase==='finished'&&p.state.players.every(x=>Object.keys(x.scores).length===13&&x.total<=375)))
- console.log('PASS: 52 turns completed; four synchronized results; client score ignored')
+ await wait(()=>peers[0].state.rankingStatus==='saved')
+ const ranking=await client.listLeaderboardRecords(peers[0].session,'playhub-yacht',peers.slice(0,4).map(p=>p.session.user_id),100)
+ for(const p of peers.slice(0,4)){
+  const record=ranking.owner_records.find(r=>r.owner_id===p.session.user_id)
+  assert.ok(record);assert.equal(Number(record.score),p.state.players.find(x=>x.userId===p.session.user_id).total)
+ }
+ console.log('PASS: 52 turns completed; four server-saved rankings; client score writes rejected')
 }finally{
  for(const peer of peers)peer.socket?.disconnect(false)
  const cleanup=await Promise.allSettled(peers.map(peer=>client.deleteAccount(peer.session)))

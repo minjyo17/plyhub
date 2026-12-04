@@ -2,7 +2,7 @@
 import { connectPlayHub, type PlayHub, type Room } from '@playhub/game-sdk'
 import { CATEGORIES, type Scorecard } from './rules.ts'
 export interface MatchPlayer {userId:string;displayName:string;connected:boolean;ready:boolean;scores:Scorecard;total:number;forfeited:boolean;reconnectUntil:number}
-export interface MatchSnapshot {code:string;host:string;phase:'lobby'|'playing'|'finished';revision:number;players:MatchPlayer[];dice:number[];held:boolean[];rolls:number;turnUserId:string;deadline:number;serverTime:number;reason:string}
+export interface MatchSnapshot {rankingStatus?:string;code:string;host:string;phase:'lobby'|'playing'|'finished';revision:number;players:MatchPlayer[];dice:number[];held:boolean[];rolls:number;turnUserId:string;deadline:number;serverTime:number;reason:string}
 const escape = (text: string) => text.replace(/[&<>"']/g, value => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[value]!))
 const origins = new Set(['http://localhost:3317','http://127.0.0.1:3317','http://localhost:3000','http://127.0.0.1:3000','https://plyhub.vercel.app'])
 export function setupMultiplayer(update: () => void, receive: (state: MatchSnapshot, userId: string) => void) {
@@ -38,7 +38,7 @@ export function setupMultiplayer(update: () => void, receive: (state: MatchSnaps
     el('match-members').innerHTML=list.map(p=>`<article class="match-player ${p.userId===snapshot?.turnUserId&&snapshot.phase==='playing'?'current-turn':''}"><div><strong>${escape(p.displayName)}</strong><span>${p.userId===sdk?.user.userId?'나 · ':''}${p.userId===snapshot?.host?'방장 · ':''}${p.forfeited?'기권':!p.connected?'재접속 대기':snapshot?.phase==='lobby'?(p.ready?'준비 완료':'준비 중'):p.userId===snapshot?.turnUserId&&snapshot.phase==='playing'?'지금 차례':'참가자'}</span></div><b>${p.total}점</b><details><summary>점수표 보기</summary>${CATEGORIES.map(c=>`<p>${c.name}<strong>${p.scores[c.id]??'—'}</strong></p>`).join('')}</details></article>`).join('')
     if(snapshot?.phase==='finished') {
       const winners=list.filter(p=>!p.forfeited&&p.total===list.find(x=>!x.forfeited)?.total).map(p=>p.displayName)
-      note(`${snapshot.reason} ${winners.length ? `${winners.join(', ')} ${winners.length>1?'공동 ':''}승리!` : '승자 없이 종료되었어요.'} 새 판은 방을 나간 뒤 만들어 주세요.`)
+      note(`${snapshot.reason} ${winners.length ? `${winners.join(', ')} ${winners.length>1?'공동 ':''}승리!` : '승자 없이 종료되었어요.'} ${snapshot.rankingStatus==='saved'?'완주 기록을 랭킹에 저장했어요.':snapshot.rankingStatus==='pending'?'기록 저장을 다시 시도하고 있어요. 잠시 기다려 주세요.':snapshot.players.some(p=>!p.forfeited&&Object.keys(p.scores).length===13)?'완주 기록을 저장하고 있어요.':'이번 판에는 랭킹에 저장할 완주 기록이 없어요.'} 새 판은 방을 나간 뒤 만들어 주세요.`)
     }
     update()
   }
@@ -58,7 +58,7 @@ export function setupMultiplayer(update: () => void, receive: (state: MatchSnaps
         if(packet.type==='state'&&packet.state?.code===code&&Array.isArray(packet.state.players)&&packet.state.players.length<=4) {
           if(snapshot&&packet.state.revision<snapshot.revision)return
           snapshot=packet.state;offset=snapshot.serverTime-Date.now();retries=0
-          note(snapshot.phase==='lobby'?'방 코드를 공유하고, 모두 준비하면 방장이 시작하세요.':'서버가 주사위와 점수를 관리하고 있어요.')
+          note(snapshot.phase==='lobby'?'방 코드를 공유하고, 모두 준비하면 방장이 시작하세요.':'내 차례에 주사위를 굴리고, 점수표를 채워보세요.')
           receive(snapshot,sdk!.user.userId);show();settle?.(true);settle=undefined
         } else if(packet.type==='error'){note(packet.message||'요청을 처리하지 못했습니다.');show();settle?.(false);settle=undefined}
       })
@@ -79,15 +79,16 @@ export function setupMultiplayer(update: () => void, receive: (state: MatchSnaps
   el('solo-mode').addEventListener('click',leave);el('leave-match').addEventListener('click',leave)
   el('keep-playing').addEventListener('click',()=>modal.close())
   el('abandon-match').addEventListener('click',async()=>{await command('abandon');if(currentPlayer()?.forfeited||snapshot?.phase==='finished'){modal.close();stopRoom();active=false;show()}else note('기권 처리를 확인하지 못했어요. 연결 상태를 확인하고 다시 시도하세요.')})
-  el('create-match').addEventListener('click',()=>{const chars='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',values=crypto.getRandomValues(new Uint8Array(6));void enter(Array.from(values,n=>chars[n%chars.length]).join(''),true)})
+  const createRoom=()=>{const chars='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',values=crypto.getRandomValues(new Uint8Array(6));void enter(Array.from(values,n=>chars[n%chars.length]).join(''),true)}
+  el('create-match').addEventListener('click',createRoom)
   el('join-form').addEventListener('submit',event=>{event.preventDefault();const code=el<HTMLInputElement>('room-code').value.trim().toUpperCase();if(/^[A-Z2-9]{6}$/.test(code))void enter(code,false);else note('영문 대문자·숫자 6자리 코드를 입력해 주세요.')})
   el('ready-match').addEventListener('click',()=>{void command('ready',{ready:!currentPlayer()?.ready})})
   el('start-match').addEventListener('click',()=>{void command('start')})
   el('reconnect-match').addEventListener('click',()=>{void enter(roomCode,false)})
   setInterval(()=>{el('match-clock').textContent=snapshot?.phase==='playing'?`현재 차례: ${snapshot.players.find(p=>p.userId===snapshot!.turnUserId)?.displayName||''} · 남은 시간 ${Math.max(0,Math.ceil((snapshot.deadline-Date.now()-offset)/1000))}초`:''},1000)
   if(embedded) {
-    active=params.get('mode')==='multi'
-    void connectPlayHub({platformOrigin:origin}).then(value=>{sdk=value;let saved='';try{saved=sessionStorage.getItem(storageKey())||''}catch{};show();if(saved){active=true;void enter(saved,false)}else note('방을 만들거나 전달받은 코드로 입장하세요.')},()=>{note('포털 연결을 확인해 주세요.');show()})
+    active=params.get('mode')==='multi'||params.has('room')||params.get('createRoom')==='1'
+    void connectPlayHub({platformOrigin:origin}).then(value=>{sdk=value;let saved='';try{saved=sessionStorage.getItem(storageKey())||''}catch{};show();const invited=params.get('room')||'';if(/^[A-Z2-9]{6}$/.test(invited)){active=true;void enter(invited,false)}else if(saved){active=true;void enter(saved,false)}else if(params.get('createRoom')==='1'){active=true;createRoom()}else note('방을 만들거나 전달받은 코드로 입장하세요.')},()=>{note('포털 연결을 확인해 주세요.');show()})
     const report=()=>window.parent.postMessage({channel:'playhub.frame.v1',type:'resize',height:Math.ceil(document.querySelector('.shell')!.getBoundingClientRect().height)},origin)
     new ResizeObserver(report).observe(document.querySelector('.shell')!);report()
   }

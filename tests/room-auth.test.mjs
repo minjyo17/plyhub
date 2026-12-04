@@ -96,3 +96,13 @@ test('authoritative yacht logout during connect fences the late connection',asyn
  assert.equal(events.onClose.mock.callCount(),1)
  assert.ok(socket.disconnect.mock.callCount()>=2)
 })
+
+test('yacht invitation cannot join a reused code and client score submission is rejected',async()=>{
+ mock.method(Client.prototype,'rpc',async()=>({payload:{matchId:'new-match'}}))
+ const writes=mock.method(Client.prototype,'writeLeaderboardRecord',async()=>{})
+ const s=await sdk()
+ await assert.rejects(s.joinRoom('yacht','ABC234',events,'old-match'),/다른 방/)
+ assert.equal(socket.connect.mock.callCount(),0)
+ await assert.rejects(s.submitScore('yacht',375),/게임 서버/)
+ assert.equal(writes.mock.callCount(),0)
+})
