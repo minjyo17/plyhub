@@ -68,6 +68,7 @@ Node 22.22.3으로 `npm ci`, `npm run typecheck`, `npm run build`도 실행할 �
 | 스네이크 | https://plyhub-gh71.vercel.app | `NUXT_PUBLIC_SNAKE_GAME_URL` |
 | 코스믹 머지 | https://plyhub-hssa.vercel.app | `NUXT_PUBLIC_COSMIC_MERGE_GAME_URL` |
 | 멍타리 | https://mungtari.vercel.app | `NUXT_PUBLIC_MUNGTARI_GAME_URL` |
+| 목욕 싫어 멍! | https://bath-dodge.vercel.app | `NUXT_PUBLIC_BATH_DODGE_GAME_URL` |
 
 Vercel에 위 환경변수가 설정되어 있으면 코드의 기본값보다 우선합니다. 기존 값이 로컬 주소라면 운영 주소로 바꾸거나 해당 환경변수를 제거한 뒤 포털을 재배포하세요.
 
@@ -235,4 +236,4 @@ npm ci
 npm run dev
 ```
 
-[로컬 행운의 주사위](http://localhost:3321/)에서 혼자 플레이할 수 있습니다. 주사위 보관·3회 굴리기·13항목 점수표·결과·다시 하기를 지원합니다. 현재 포털 등록·SDK·서버 랭킹은 후속 작업이며, [규칙과 구현 범위](examples/games/yacht/README.md)를 참고하세요.
+[로컬 행운의 주사위](http://localhost:3321/)에서 혼자 플레이할 수 있습니다. 주사위 보관·3회 굴리기·13항목 점수표·결과·다시 하기를 지원합니다. 포털 등록·SDK·초대·서버 랭킹 연동을 구현했으며 운영 멀티플레이는 최신 Nakama 런타임 배포가 필요합니다. [규칙과 구현 범위](examples/games/yacht/README.md)를 참고하세요.

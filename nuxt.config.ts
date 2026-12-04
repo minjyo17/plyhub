@@ -11,6 +11,7 @@ export default defineNuxtConfig({
         cosmicMergeGameUrl: 'https://plyhub-hssa.vercel.app',
         mungtariGameUrl: 'https://mungtari.vercel.app',
         yachtGameUrl: '', // Set NUXT_PUBLIC_YACHT_GAME_URL after the game is deployed.
+        bathDodgeGameUrl: 'https://bath-dodge.vercel.app',
       },
     },
   },
@@ -22,6 +23,7 @@ export default defineNuxtConfig({
       cosmicMergeGameUrl: 'http://127.0.0.1:3319',
       mungtariGameUrl: 'http://127.0.0.1:3320',
       yachtGameUrl: 'http://127.0.0.1:3321',
+      bathDodgeGameUrl: 'http://127.0.0.1:3322',
       // Client connection key, never a console password or session signing key.
       nakamaServerKey: 'playhub-local-server-key',
     },

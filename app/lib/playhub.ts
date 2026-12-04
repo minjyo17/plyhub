@@ -55,6 +55,7 @@ const LEADERBOARDS: Record<string, string> = {
   'cosmic-merge': 'playhub-cosmic-merge',
   mungtari: 'playhub-mungtari',
   yacht: 'playhub-yacht',
+  'bath-dodge': 'playhub-bath-dodge',
 }
 export const MAX_SCORE = 1_000_000_000
 
