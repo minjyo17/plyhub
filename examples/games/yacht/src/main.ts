@@ -1,3 +1,4 @@
+import { setupMultiplayer } from './multiplayer.ts'
 import './style.css'
 import { CATEGORIES, completedTurns, isFinished, newGame, recordScore, rollDice, scoreDice, toggleHold, totals } from './rules.ts'
 import type { Category } from './rules.ts'
@@ -53,6 +54,8 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
 `
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id)! as T
+let network: ReturnType<typeof setupMultiplayer> | undefined
+let multiWasActive = false
 let state = newGame()
 let selected: Category | null = null
 let rolling = false
@@ -64,22 +67,27 @@ function announce(message: string) { $('announcement').textContent = message }
 function scoreRows(upper: boolean) {
   return CATEGORIES.filter(entry => Boolean(entry.face) === upper).map(entry => {
     const stored = state.scores[entry.id]
-    const candidate = state.rolls > 0 && !rolling && stored === undefined ? scoreDice(state.dice, entry.id) : null
+    const candidate = state.rolls > 0 && !rolling && stored === undefined && (!network?.active || network.canAct) ? scoreDice(state.dice, entry.id) : null
     const value = stored ?? candidate
-    return `<button id="score-${entry.id}" data-score="${entry.id}" class="score-row ${stored !== undefined ? 'recorded' : ''} ${selected === entry.id ? 'selected' : ''} ${candidate !== null && candidate > 0 ? 'available' : ''}" ${stored !== undefined || !state.rolls || rolling || isFinished(state) ? 'disabled' : ''} aria-pressed="${selected === entry.id}" aria-label="${entry.name}, ${value === null ? '아직 굴리지 않음' : `${value}점 ${stored !== undefined ? '기록 완료' : '예상, 선택'}`}" title="${entry.detail}"><span class="score-name">${entry.face ? `<span class="mini-die">${dieFace(entry.face)}</span>` : `<span class="combo-mark">${entry.id === 'yacht' ? '✦' : entry.id === 'chance' ? '＋' : '◇'}</span>`}<span>${entry.name}<small>${entry.short}</small></span></span><span class="score-value">${stored !== undefined ? `<span class="record-check" aria-hidden="true">✓</span>` : ''}${value ?? '—'}</span></button>`
+    return `<button id="score-${entry.id}" data-score="${entry.id}" class="score-row ${stored !== undefined ? 'recorded' : ''} ${selected === entry.id ? 'selected' : ''} ${candidate !== null && candidate > 0 ? 'available' : ''}" ${stored !== undefined || !state.rolls || rolling || isFinished(state) || (network?.active && !network.canAct) ? 'disabled' : ''} aria-pressed="${selected === entry.id}" aria-label="${entry.name}, ${value === null ? '아직 굴리지 않음' : `${value}점 ${stored !== undefined ? '기록 완료' : '예상, 선택'}`}" title="${entry.detail}"><span class="score-name">${entry.face ? `<span class="mini-die">${dieFace(entry.face)}</span>` : `<span class="combo-mark">${entry.id === 'yacht' ? '✦' : entry.id === 'chance' ? '＋' : '◇'}</span>`}<span>${entry.name}<small>${entry.short}</small></span></span><span class="score-value">${stored !== undefined ? `<span class="record-check" aria-hidden="true">✓</span>` : ''}${value ?? '—'}</span></button>`
   }).join('')
 }
 function render() {
+  if (multiWasActive && !network?.active) { state = newGame(); selected = null }
+  multiWasActive = network?.active || false
+  const match = network?.active ? network.snapshot : null
+  const canPlay = !network?.active || network.canAct
+  document.querySelector<HTMLElement>('.play-area')!.hidden = !!network?.active && (!match || match.phase === 'lobby')
   const focused = document.activeElement?.id
-  const done = isFinished(state), turns = completedTurns(state), sum = totals(state.scores)
-  $('round').textContent = done ? 'ALL ROUNDS COMPLETE' : `ROUND ${String(turns + 1).padStart(2, '0')} / 13`
+  const done = match ? match.phase === 'finished' : isFinished(state), turns = completedTurns(state), sum = totals(state.scores)
+  $('round').textContent = done ? 'ALL ROUNDS COMPLETE' : `ROUND ${String(Math.min(turns + 1, 13)).padStart(2, '0')} / 13`
   $('turn-title').textContent = done ? '당신의 한 판이 완성됐어요.' : rolling ? '행운을 굴리는 중…' : !state.rolls ? (turns ? '다음 한 수를 던져볼까요?' : '첫 주사위를 굴려볼까요?') : state.rolls === 3 ? '어디에 기록할까요?' : state.dice.every(value => value === state.dice[0]) ? '요트! 다섯 개가 모두 같아요.' : '좋은 눈은 남겨두세요.'
   $('turn-help').textContent = done ? '점수표를 살펴보거나 새로운 기록에 도전해 보세요.' : state.rolls === 3 ? '점수표의 빈 항목을 선택하고 기록해 주세요.' : state.rolls ? '더 굴려도, 지금 점수를 기록해도 좋아요.' : '주사위 다섯 개로 시작하는 나만의 한 판.'
-  $('dice').innerHTML = state.dice.map((value, index) => `<button id="die-${index}" data-die="${index}" class="die ${state.held[index] ? 'held' : ''} ${rolling && !state.held[index] ? 'rolling' : ''}" style="--tilt:${[-9, 6, -5, 8, -7][index]}deg;--delay:${index * 25}ms" aria-label="주사위 ${index + 1}, ${value || '아직 굴리지 않음'}${value ? '눈' : ''}, ${state.held[index] ? '보관 중, 누르면 해제' : '누르면 보관'}" aria-pressed="${state.held[index]}" ${!state.rolls || rolling || done ? 'disabled' : ''}><span class="die-tile">${dieFace(value)}</span><span class="held-label">${state.held[index] ? '보관 중' : '보관하기'}</span></button>`).join('')
+  $('dice').innerHTML = state.dice.map((value, index) => `<button id="die-${index}" data-die="${index}" class="die ${state.held[index] ? 'held' : ''} ${rolling && !state.held[index] ? 'rolling' : ''}" style="--tilt:${[-9, 6, -5, 8, -7][index]}deg;--delay:${index * 25}ms" aria-label="주사위 ${index + 1}, ${value || '아직 굴리지 않음'}${value ? '눈' : ''}, ${state.held[index] ? '보관 중, 누르면 해제' : '누르면 보관'}" aria-pressed="${state.held[index]}" ${!state.rolls || rolling || done || !canPlay ? 'disabled' : ''}><span class="die-tile">${dieFace(value)}</span><span class="held-label">${state.held[index] ? '보관 중' : '보관하기'}</span></button>`).join('')
   $('hold-hint').textContent = rolling ? '보관한 주사위는 그대로 남아요.' : done ? '모든 항목을 기록했어요.' : state.held.every(Boolean) ? '모두 보관 중이에요. 점수를 기록하거나 보관을 해제하세요.' : '주사위를 누르면 보관하거나 해제할 수 있어요.'
   $('roll-count').innerHTML = [1, 2, 3].map(count => `<span class="${count <= state.rolls ? 'used' : ''}"></span>`).join('') + `<small>${3 - state.rolls}번 남음</small>`
   $('roll-count').setAttribute('aria-label', `남은 굴리기 ${3 - state.rolls}회`)
-  $<HTMLButtonElement>('roll').disabled = rolling || done || state.rolls >= 3 || state.held.every(Boolean)
+  $<HTMLButtonElement>('roll').disabled = !canPlay || rolling || done || state.rolls >= 3 || state.held.every(Boolean)
   $('roll-label').textContent = done ? '게임 완료' : rolling ? '굴리는 중…' : state.rolls === 3 ? '세 번 모두 굴렸어요' : state.rolls ? '다시 굴리기' : '주사위 굴리기'
   $('roll-hint').textContent = done ? '새 게임 버튼으로 다시 시작할 수 있어요.' : state.rolls === 3 ? '점수표에서 이번 턴을 마무리하세요.' : '한 턴에 최대 3번 굴릴 수 있어요.'
   $('total').textContent = String(sum.total)
@@ -94,9 +102,16 @@ function render() {
   const candidate = selected && state.rolls ? scoreDice(state.dice, selected) : null
   const entry = CATEGORIES.find(({ id }) => id === selected)
   $('selection-description').textContent = entry && candidate !== null ? `${entry.name} · ${candidate === 0 ? '조건 미달로 0점을 기록합니다.' : entry.detail}` : done ? '완성된 점수표예요. 수고했어요!' : state.rolls ? '점수표에서 기록할 항목을 선택하세요.' : '굴린 뒤 기록할 항목을 선택하세요.'
-  $<HTMLButtonElement>('confirm').disabled = !selected || rolling || done
+  $<HTMLButtonElement>('confirm').disabled = !canPlay || !selected || rolling || done
   $('confirm').innerHTML = selected ? `${candidate}점 기록하기 ${arrow}` : `점수 기록하기 ${arrow}`
-  $<HTMLButtonElement>('restart').disabled = rolling
+  $<HTMLButtonElement>('restart').disabled = rolling || !!network?.active
+  if (network?.active && !canPlay && match?.phase === 'playing') $('selection-description').textContent = '내 차례가 오면 점수를 기록할 수 있어요.'
+  if (match) {
+    const turnPlayer = match.players.find(p => p.userId === match.turnUserId)
+    $('turn-title').textContent = match.phase === 'finished' ? '대전이 끝났어요.' : `${turnPlayer?.displayName || '플레이어'} 님의 차례`
+    $('turn-help').textContent = match.phase === 'finished' ? '위에서 참가자들의 최종 결과를 확인하세요.' : match.turnUserId === network?.userId ? '내 차례예요. 주사위를 굴리고 점수를 기록하세요.' : '상대의 주사위가 실시간으로 보입니다.'
+    document.querySelector<HTMLElement>('.mode')!.innerHTML = '<i></i> 2~4인 대전'
+  } else document.querySelector<HTMLElement>('.mode')!.innerHTML = '<i></i> 혼자 플레이'
   if (focused) {
     const target = document.getElementById(focused)
     if (target instanceof HTMLButtonElement && !target.disabled && document.activeElement !== target) target.focus({ preventScroll: true })
@@ -120,6 +135,7 @@ function showResult() {
   render(); $<HTMLDialogElement>('result-dialog').showModal()
 }
 $('roll').addEventListener('click', () => {
+  if (network?.active) { if (network.canAct) void network.command('roll'); return }
   if (rolling || isFinished(state) || state.rolls >= 3 || state.held.every(Boolean)) return
   selected = null; rolling = true; render()
   window.setTimeout(() => {
@@ -131,16 +147,18 @@ $('roll').addEventListener('click', () => {
 $('dice').addEventListener('click', event => {
   const target = (event.target as Element).closest<HTMLButtonElement>('[data-die]')
   if (!target || rolling) return
+  if (network?.active) { if (network.canAct) void network.command('hold', {index:Number(target.dataset.die),held:!state.held[Number(target.dataset.die)]}); return }
   state = toggleHold(state, Number(target.dataset.die)); render()
 })
 for (const group of ['upper-scores', 'lower-scores']) $(group).addEventListener('click', event => {
   const target = (event.target as Element).closest<HTMLButtonElement>('[data-score]')
-  if (!target || target.disabled || rolling || !state.rolls) return
+  if (!target || target.disabled || rolling || !state.rolls || (network?.active && !network.canAct)) return
   selected = target.dataset.score as Category; render()
   announce(`${CATEGORIES.find(({ id }) => id === selected)!.name} ${scoreDice(state.dice, selected)}점을 선택했어요. 점수 기록하기로 확정하세요.`)
 })
 $('confirm').addEventListener('click', () => {
   if (!selected || rolling) return
+  if (network?.active) { if (network.canAct) void network.command('score', {category:selected}); return }
   const entry = CATEGORIES.find(({ id }) => id === selected)!, score = scoreDice(state.dice, selected)
   state = recordScore(state, selected); selected = null
   render(); announce(`${entry.name}에 ${score}점을 기록했어요. ${isFinished(state) ? `게임 종료! 총 ${totals(state.scores).total}점입니다.` : '다음 턴의 주사위를 굴려 주세요.'}`)
@@ -153,3 +171,9 @@ $('restart-confirm').addEventListener('click', reset)
 $('play-again').addEventListener('click', reset)
 document.querySelectorAll<HTMLButtonElement>('[data-close]').forEach(button => button.addEventListener('click', () => $<HTMLDialogElement>(button.dataset.close!).close()))
 render()
+
+network = setupMultiplayer(render, (match, userId) => {
+  const me = match.players.find(player => player.userId === userId)
+  state = {dice:[...match.dice],held:[...match.held],rolls:match.rolls,scores:{...me?.scores}}
+  selected = null; rolling = false
+})

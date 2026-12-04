@@ -26,7 +26,7 @@ type BridgeOptions = {
   submitScore: (gameId: string, score: number) => Promise<void>
   getTop: (gameId: string, limit: number) => Promise<Ranking>
   // 실시간 방. 없으면 게임의 방 요청은 UNSUPPORTED로 거절한다.
-  joinRoom?: (gameId: string, code: string, handlers: RoomHandlers) => Promise<RoomHandle>
+  joinRoom?: (gameId: string, code: string, handlers: RoomHandlers, options?: {create?: boolean}) => Promise<RoomHandle>
   // 채팅. 없으면 게임의 채팅 요청은 UNSUPPORTED로 거절한다.
   joinChat?: (gameId: string, key: string, handlers: ChatHandlers) => Promise<ChatHandle>
   getRoomInviteLink?: (matchId: string) => Promise<string>
@@ -84,7 +84,7 @@ export function createGameBridge(options: BridgeOptions) {
     if (!disposed && target && client === activeClient) target.postMessage({ channel, type: 'event', clientId: client, event, payload }, options.gameOrigin)
   }
 
-  async function openRoom(client: string, code: string): Promise<Reply> {
+  async function openRoom(client: string, code: string, create = false): Promise<Reply> {
     if (!options.joinRoom) return failure('UNSUPPORTED', '이 플랫폼은 실시간 방을 지원하지 않습니다.')
     closeRoom()
     const ticket = {}
@@ -104,7 +104,7 @@ export function createGameBridge(options: BridgeOptions) {
         options.onRoomChange?.(null)
         emit(client, 'roomClosed', {})
       },
-    })
+    }, {create})
     // 기다리는 사이 게임이 다시 연결됐거나 다른 방을 열었으면 이 방은 바로 닫는다.
     if (!live()) { void handle.leave().catch(() => {}); return failure('DISCONNECTED', '방 연결이 취소되었습니다.') }
     room = handle
@@ -153,7 +153,7 @@ export function createGameBridge(options: BridgeOptions) {
     if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return
     if ((data.method === 'submitScore' && typeof payload.score !== 'number') || (data.method === 'getTop' && typeof payload.limit !== 'number') || (data.method === 'joinRoom' && typeof payload.code !== 'string') || (data.method === 'chatJoin' && typeof payload.key !== 'string') || (data.method === 'chatSend' && typeof payload.text !== 'string')) return
     const roomText = data.method === 'roomSend' ? encodeRoomData(payload.data) : null
-    const fingerprint = JSON.stringify([data.method, data.method === 'submitScore' ? payload.score : data.method === 'getTop' ? payload.limit : data.method === 'joinRoom' ? payload.code : data.method === 'chatJoin' ? payload.key : data.method === 'chatSend' ? payload.text : data.method === 'roomSetJoinable' ? payload.joinable : roomText])
+    const fingerprint = JSON.stringify([data.method, data.method === 'submitScore' ? payload.score : data.method === 'getTop' ? payload.limit : data.method === 'joinRoom' ? [payload.code, payload.create] : data.method === 'chatJoin' ? payload.key : data.method === 'chatSend' ? payload.text : data.method === 'roomSetJoinable' ? payload.joinable : roomText])
     function send(reply: Reply) {
       if (!disposed && client === activeClient && options.frame() === target) target!.postMessage({ channel, type: 'response', clientId: client, id: data.id, ...reply }, options.gameOrigin)
     }
@@ -183,7 +183,9 @@ export function createGameBridge(options: BridgeOptions) {
         }
         if (data.method === 'joinRoom') {
           if (!ROOM_CODE.test(payload.code)) return invalid('방 코드는 영문 대문자·숫자 4~12자입니다.')
-          return await openRoom(client!, payload.code)
+          if (payload.create !== undefined && typeof payload.create !== 'boolean') return invalid('방 생성 옵션이 올바르지 않습니다.')
+          if (payload.create && options.gameId !== 'yacht') return failure('UNSUPPORTED', '이 게임은 명시적인 방 생성을 지원하지 않습니다.')
+          return await openRoom(client!, payload.code, payload.create === true)
         }
         if (data.method === 'roomGetInviteLink') {
           if (!room?.matchId || !options.getRoomInviteLink) return failure('NO_ROOM', '초대할 수 있는 방이 없습니다.')

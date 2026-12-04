@@ -323,3 +323,25 @@ test('public SDK exposes room short links and refuses a closed room',async()=>{
   await assert.rejects(room.getInviteLink(),{code:'DISCONNECTED'})
  }finally{sdk?.dispose();h.restore()}
 })
+
+test('explicit creation is forwarded only for yacht and validated by the public SDK',async()=>{
+ const calls=[]
+ const h=setup({gameId:'yacht',joinRoom:async(...args)=>{calls.push(args);return {matchId:'m',others:[],send:async()=>{},leave:async()=>{}}}})
+ await h.send(envelope('connect'))
+ await h.send(envelope('joinRoom',{code:'ABC234',create:true},'create'))
+ assert.deepEqual(calls[0][3],{create:true})
+ await h.send(envelope('joinRoom',{code:'ABC234',create:false},'create'))
+ assert.equal(h.replies.at(-1).data.error.code,'INVALID_ARGUMENT')
+ h.dispose()
+ const other=setup({joinRoom:async()=>{throw Error('must not reach backend')}})
+ await other.send(envelope('connect'));await other.send(envelope('joinRoom',{code:'ABC234',create:true}))
+ assert.equal(other.replies.at(-1).data.error.code,'UNSUPPORTED');other.dispose()
+ const browser=browserHarness();let sdk
+ try{
+  sdk=await connected(browser)
+  await assert.rejects(sdk.joinRoom('ABC234',{create:'yes'}),{code:'INVALID_ARGUMENT'})
+  const joining=sdk.joinRoom('ABC234',{create:true}),request=browser.sent.at(-1).data
+  assert.deepEqual(request.payload,{code:'ABC234',create:true})
+  browser.respond(request,{code:'ABC234',others:[]});await joining
+ }finally{sdk?.dispose();browser.restore()}
+})

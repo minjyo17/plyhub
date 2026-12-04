@@ -27,3 +27,35 @@
   box-shadow: 0 8px 20px #082b2526;
 }
 .board .scorecard h2 { color: #263b34; }
+
+.multiplayer { margin-bottom: 22px; }
+.mode-tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+.mode-tabs button { border: 1px solid #d9dfcf; background: transparent; border-radius: 9px; padding: 11px 18px; font-weight: 600; }
+.mode-tabs button.active { background: #244b37; color: #fff9e9; border-color: #244b37; }
+.mode-tabs small { margin-left: 7px; opacity: .7; }
+#multi-panel { padding: 22px; background: #fffef8; border: 1px solid #dfe3d4; border-radius: 16px; }
+.multi-heading { display: flex; justify-content: space-between; align-items: center; gap: 15px; }
+.multi-heading h2 { font-size: 22px; margin-top: 7px; }
+#multi-message { font-size: 12px; line-height: 1.8; color: #617159; margin: 14px 0; }
+#multi-message a { color: #235936; }
+#room-entry { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; align-items: end; }
+#join-form label { display: block; font-size: 11px; margin-bottom: 7px; }
+#join-form>div { display: flex; gap: 8px; }
+#room-code { min-width: 0; width: 100%; border: 1px solid #d5ddc9; border-radius: 8px; padding: 10px; text-transform: uppercase; font: 700 17px monospace; }
+#join-match { flex: 0 0 90px; }
+#match-members { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; margin-top: 16px; }
+.match-player { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 16px; border: 1px solid #e1e5d8; border-radius: 12px; }
+.match-player.current-turn { background: #ecf0df; border-color: #91a57a; }
+.match-player>div { min-width: 0; }
+.match-player>div>strong { display: block; font-size: 13px; overflow-wrap: anywhere; }
+.match-player>div>span { display: block; font-size: 10px; color: #748568; margin-top: 6px; }
+.match-player>b { font-size: 20px; color: #4c6b36; }
+.match-player details { width: 100%; font-size: 10px; color: #738464; }
+.match-player summary { cursor: pointer; }
+.match-player details p { display: flex; justify-content: space-between; padding: 5px 0; }
+#match-controls { display: flex; gap: 10px; margin-top: 15px; }
+#match-clock { font-size: 13px; font-weight: 700; margin-top: 15px; color: #345b34; }
+.multi-policy { font-size: 10px; color: #8d987f; margin-top: 15px; line-height: 1.7; }
+.multiplayer [hidden], .play-area[hidden] { display: none !important; }
+.multiplayer button:disabled { opacity: .45; }
+@media (max-width: 540px) { #room-entry, #match-members { grid-template-columns: 1fr; } #multi-panel { padding: 16px; } .multi-heading h2 { font-size: 18px; } }

@@ -63,3 +63,36 @@ test('friend invitation joins an existing match and never recreates a departed r
  await assert.rejects(s.joinRoom('mungtari','ABC123',events,'departed-match'),/Match not found/)
  assert.equal(socket.createMatch.mock.callCount(),0)
 })
+
+test('authoritative yacht transport uses RPC match, buffers early server state and rejects peer frames',async()=>{
+ mock.method(Client.prototype,'rpc',async(_session,name,payload)=>{assert.equal(name,'playhub_yacht_room');assert.deepEqual(payload,{code:'ABC234',create:true});return {payload:{matchId:'authoritative'}}})
+ socket.joinMatch=mock.fn(async id=>{
+  socket.onmatchdata({match_id:id,op_code:2,data:new TextEncoder().encode('{"type":"state","revision":1}')})
+  return {match_id:id,presences:[]}
+ })
+ const s=await sdk(),handle=await s.joinRoom('yacht','ABC234',events,undefined,true)
+ assert.equal(socket.createMatch.mock.callCount(),0)
+ assert.equal(events.onData.mock.callCount(),1)
+ assert.equal(events.onData.mock.calls[0].arguments[1].userId,'server')
+ for(const event of [{presence:{user_id:'peer'}},{match_id:'other'},{op_code:1}])socket.onmatchdata({match_id:'authoritative',op_code:2,data:new TextEncoder().encode('{}'),...event})
+ assert.equal(events.onData.mock.callCount(),1)
+ await handle.send({action:'roll',revision:1})
+ assert.equal(socket.sendMatchState.mock.calls[0].arguments[1],1)
+ await s.logout();assert.equal(events.onClose.mock.callCount(),1)
+ socket.onmatchdata({match_id:'authoritative',op_code:2,data:new TextEncoder().encode('{}')})
+ assert.equal(events.onData.mock.callCount(),1)
+ await assert.rejects(handle.send({action:'roll'}))
+})
+
+test('authoritative yacht logout during connect fences the late connection',async()=>{
+ mock.method(Client.prototype,'rpc',async()=>({payload:{matchId:'authoritative'}}))
+ let finish
+ socket.connect=mock.fn(()=>new Promise(r=>{finish=r}))
+ socket.joinMatch=mock.fn()
+ const s=await sdk(),joining=s.joinRoom('yacht','ABC234',events)
+ const rejected=assert.rejects(joining)
+ await new Promise(r=>setImmediate(r));await s.logout();finish();await rejected
+ assert.equal(socket.joinMatch.mock.callCount(),0)
+ assert.equal(events.onClose.mock.callCount(),1)
+ assert.ok(socket.disconnect.mock.callCount()>=2)
+})
