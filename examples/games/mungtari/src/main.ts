@@ -5,7 +5,7 @@ import {
 } from './sim.ts';
 import { planBotShot, type Difficulty } from './bot.ts';
 import { connection, embedded, inviteCode, inviteLink, reportHeight, saveScore } from './platform.ts';
-import { cleanName, makeCode, normalizeCode, parseMsg, CODE_LENGTH, EMOTES, type Emote, type Msg } from './online.ts';
+import { safeName, makeCode, normalizeCode, parseMsg, CODE_LENGTH, EMOTES, type Emote, type Msg } from './online.ts';
 import type { Chat, ChatMessage, Player, Room } from '@playhub/game-sdk';
 import { img, imageUrl, isSoundOn, play, preloadImages, setSoundOn, startBgm } from './assets.ts';
 import { INK, drawBackground, drawBone, drawBubble, drawDog, drawEmoteBubble, drawFence, drawItemIcon, drawPaw } from './draw.ts';
@@ -349,7 +349,7 @@ let busy = false;
 let host = false; // 판정하는 쪽(방을 만든 사람). 강아지(me)와는 따로다.
 let rivalName = ''; // 대기실에서 친구가 정한 이름 (비면 기본 이름)
 const isHost = () => host;
-const myName = () => cleanName($<HTMLInputElement>('my-name').value);
+const myName = () => safeName($<HTMLInputElement>('my-name').value);
 
 function send(msg: Msg) {
   room?.send(msg).catch(() => {
@@ -395,14 +395,14 @@ function onRoomMessage(data: unknown, from: Player) {
     // 게스트: 방장이 고른 강아지의 반대쪽이 내 강아지
     if (isHost() || phase !== 'lobby') return;
     me = other(msg.side);
-    rivalName = msg.name;
+    rivalName = safeName(msg.name);
     paintLobby();
     send({ t: 'hello', name: myName() });
     return;
   }
   if (msg.t === 'hello') {
     if (!isHost() || phase !== 'lobby') return;
-    rivalName = msg.name;
+    rivalName = safeName(msg.name);
     paintLobby();
     return;
   }
@@ -411,7 +411,7 @@ function onRoomMessage(data: unknown, from: Player) {
     if (msg.guest !== myId) return leaveOnline('방이 꽉 찼어요. 다른 코드로 들어가 주세요.');
     if (phase !== 'lobby' && phase !== 'over') return;
     me = other(msg.hostSide);
-    names = { ...msg.names };
+    names = { left: safeName(msg.names.left), right: safeName(msg.names.right) };
     beginOnline(msg.seed);
     return;
   }
