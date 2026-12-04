@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { findGame } from '~/lib/games'
+import { canInviteFromRoom } from '~/lib/invites'
 const { user, openLogin } = usePlayHub()
 const { openFriends } = useFriends()
 const { relationships, statuses, connected, relationshipsReady, relationshipError, friendRooms, gameInvites, refreshPresence, loading } = usePresence()
@@ -32,7 +33,7 @@ onBeforeUnmount(() => {
 })
 const friends = computed(() => relationships.value.filter(f => f.state === 0).sort((a,b) => Number(!!statuses.value[b.userId])-Number(!!statuses.value[a.userId])))
 const requests = computed(() => relationships.value.filter(f => f.state === 2).length)
-const canInvite = computed(() => currentRoom.value?.joinable && currentRoom.value.others.length === 0)
+const canInvite = computed(() => canInviteFromRoom(currentRoom.value))
 const roomFor = (id: string) => friendRooms.value.find(room => room.hostId === id)
 function status(id: string) {
   if (!connected.value) return '접속 상태 확인 중'

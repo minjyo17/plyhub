@@ -1,3 +1,4 @@
+import { openYachtRoom } from './yacht-room.ts'
 import { Client, type LeaderboardRecord, type Presence, Session } from '@heroiclabs/nakama-js'
 import { openPortalPresence, type PresenceHandlers, type PublicPlayer } from './presence.ts'
 import { createInvitesApi, InviteError } from './invites.ts'
@@ -53,6 +54,7 @@ const LEADERBOARDS: Record<string, string> = {
   snake: 'playhub-snake',
   'cosmic-merge': 'playhub-cosmic-merge',
   mungtari: 'playhub-mungtari',
+  yacht: 'playhub-yacht',
   'bath-dodge': 'playhub-bath-dodge',
 }
 export const MAX_SCORE = 1_000_000_000
@@ -397,12 +399,19 @@ export function createPlayHubSdk(options: ConnectionOptions, storage: GuestStora
     },
     dispose() { disposed = true; revision++; session = null; closeRooms() },
     async submitScore(gameId: string, score: number): Promise<void> {
+      if (gameId === 'yacht') throw new Error('행운의 주사위 기록은 게임 서버가 저장합니다.')
       validateScore(score)
       const leaderboardId = leaderboardFor(gameId)
       await authenticated(active => client.writeLeaderboardRecord(active, leaderboardId, { score: String(score) }))
     },
     // Each room socket belongs to this exact portal identity and closes with it.
-    async joinRoom(gameId: string, code: string, handlers: RoomHandlers, existingMatchId?: string): Promise<RoomHandle> {
+    async joinRoom(gameId: string, code: string, handlers: RoomHandlers, existingMatchId?: string, create = false): Promise<RoomHandle> {
+      if (gameId === 'yacht') {
+        const expected = revision
+        const active = await authenticated(async active => active)
+        current(expected)
+        return openYachtRoom({client,session:active,secure:url.protocol === 'https:',code,create,expectedMatchId:existingMatchId,handlers,assertCurrent:()=>current(expected),registerClose:(close)=>{rooms.add(close);return()=>rooms.delete(close)}})
+      }
       leaderboardFor(gameId)
       if (!ROOM_CODE.test(code)) throw new Error('Invalid room code')
       const expected = revision

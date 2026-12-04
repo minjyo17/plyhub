@@ -1,3 +1,4 @@
+import {canInviteFromRoom} from '../app/lib/invites.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -135,4 +136,35 @@ test('join friend creates a usable short link even when the host never shared on
  const s=setup()
  const {room}=s.rpc(guest,{action:'join',targetId:host,matchId})
  assert.equal(s.rpc(guest,{action:'resolve',token:room.linkId}).room.matchId,matchId)
+})
+
+test('authoritative yacht availability comes from match signal, not writable relay flags',()=>{
+ const s=setup(),id='33333333-3333-4333-8333-333333333333.node'
+ const room={gameId:'yacht',code:'ABC234',matchId:id,hostId:host,hostName:'방장',sessionId:'host-session',createdAt:1000000,joinable:true,linkId:'a'.repeat(32)}
+ s.nk.storageWrite([{collection:'playhub_friend_rooms',key:'host',userId:host,value:room,permissionRead:0,permissionWrite:0}])
+ let joinable=true,existing=false
+ s.nk.matchSignal=(_id,raw)=>{const data=JSON.parse(raw);return JSON.stringify(data.action==='resume'?(existing?room:null):{...room,joinable})}
+ assert.equal(s.rpc(guest,{action:'list'}).rooms[0].gameId,'yacht')
+ assert.throws(()=>s.rpc(host,{action:'availability',matchId:id,joinable:true}),e=>e.code===7)
+ const {token}=s.rpc(host,{action:'share',matchId:id})
+ s.rpc(host,{action:'send',targetId:guest,matchId:id})
+ assert.equal(s.rpc(guest,{action:'list'}).invites[0].room.linkId,token)
+ joinable=false
+ assert.equal(s.rpc(guest,{action:'list'}).rooms.length,0)
+ assert.throws(()=>s.rpc(guest,{action:'resolve',token}))
+ existing=true;s.advance(31*60*1000)
+ assert.equal(s.rpc(guest,{action:'resolve',token}).room.matchId,id)
+ existing=false;assert.throws(()=>s.rpc(guest,{action:'resolve',token}),e=>e.code===5)
+ s.nk.matchSignal=()=>{throw Error('match gone')}
+ assert.equal(s.rpc(guest,{action:'list'}).rooms.length,0)
+})
+
+test('portal invitation controls respect each registered game capacity',()=>{
+ const room=(gameId,count)=>({gameId,joinable:true,others:Array.from({length:count},()=>({userId:'p',displayName:'P'}))})
+ assert.equal(canInviteFromRoom(room('mungtari',0)),true)
+ assert.equal(canInviteFromRoom(room('mungtari',1)),false)
+ assert.equal(canInviteFromRoom(room('yacht',2)),true)
+ assert.equal(canInviteFromRoom(room('yacht',3)),false)
+ assert.equal(canInviteFromRoom(room('snake',0)),false)
+ assert.equal(canInviteFromRoom({...room('yacht',0),joinable:false}),false)
 })

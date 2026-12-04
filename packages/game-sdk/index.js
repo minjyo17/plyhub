@@ -163,13 +163,14 @@ export async function connectPlayHub({ platformOrigin, timeoutMs = 15000 } = {})
       return result
     },
     // 실시간 방. 같은 게임에서 같은 코드로 들어온 사람끼리 메시지를 주고받는다.
-    async joinRoom(code) {
+    async joinRoom(code, options = {}) {
+      if (!isRecord(options) || (options.create !== undefined && typeof options.create !== 'boolean')) throw fail('INVALID_ARGUMENT', '방 생성 옵션이 올바르지 않습니다.')
       if (typeof code !== 'string' || !roomCode.test(code)) throw fail('INVALID_ARGUMENT', '방 코드는 영문 대문자·숫자 4~12자여야 합니다.')
       room?.close()
       room = null
       const buffered = early = []
       let result
-      try { result = await request('joinRoom', { code }) } finally { if (early === buffered) early = null }
+      try { result = await request('joinRoom', options.create === undefined ? { code } : { code, create: options.create }) } finally { if (early === buffered) early = null }
       if (!isRecord(result) || result.code !== code || !Array.isArray(result.others) || !result.others.every(validUser)) throw fail('INVALID_RESPONSE', '잘못된 방 응답입니다.')
       room = createRoom(code, result.others)
       for (const [event, payload] of buffered) room.handle(event, payload)

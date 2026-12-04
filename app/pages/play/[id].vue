@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { canInviteFromRoom } from '~/lib/invites'
 import { describeError } from '~/lib/playhub'
 import { createGameBridge } from '~/lib/game-bridge'
 import { findGame, gameUrl } from '~/lib/games'
@@ -55,7 +56,7 @@ function listenResize(origin: string) {
     const data = event.data
     if (event.origin !== origin || event.source !== frame.value?.contentWindow) return
     if (!data || data.channel !== 'playhub.frame.v1' || data.type !== 'resize') return
-    if (Number.isFinite(data.height) && data.height >= 200 && data.height <= 4000) reportedHeight.value = Math.ceil(data.height)
+    if (Number.isFinite(data.height) && data.height >= 200 && data.height <= 5000) reportedHeight.value = Math.ceil(data.height)
   }
   window.addEventListener('message', onMessage)
   return () => window.removeEventListener('message', onMessage)
@@ -75,9 +76,12 @@ async function launch() {
     if (invited && invited.gameId !== current.id) throw new Error('초대된 게임이 다릅니다.')
     const inviteFriends = route.query.inviteFriends === '1' && current.multiplayer
     let openedFriends = false
-    const url = gameUrl(String(config.public[current.urlKey]), window.location.origin)
+    const address = String(config.public[current.urlKey] || '')
+    if (!address) throw new Error('게임 배포 주소가 아직 준비되지 않았습니다.')
+    const url = gameUrl(address, window.location.origin)
     url.searchParams.set('platformOrigin', window.location.origin)
     url.searchParams.set('launch', crypto.randomUUID())
+    if (current.id === 'yacht') url.searchParams.set('mode', 'multi')
     // 초대 링크(/play/:id?room=코드)로 들어오면 게임이 그 방에 바로 참여하도록 코드를 넘긴다.
     const room = invited?.code || (typeof route.query.room === 'string' ? route.query.room.toUpperCase() : '')
     if (/^[A-Z0-9]{4,12}$/.test(room)) url.searchParams.set('room', room)
@@ -87,7 +91,7 @@ async function launch() {
       gameId: current.id, gameOrigin: url.origin, user: user.value,
       submitScore: (id, score) => sdk.submitScore(id, score),
       getTop: (id, limit) => sdk.getTop(id, limit),
-      joinRoom: async (id, code, handlers) => {
+      joinRoom: async (id, code, handlers, options) => {
         // Invite/friend links resolve on the server again at the actual socket join.
         // joinMatch cannot recreate an empty room after the host has left.
         const friend = typeof route.query.friend === 'string' ? route.query.friend : ''
@@ -106,7 +110,7 @@ async function launch() {
             return await sdk.joinRoom(id, code, handlers, result.room.matchId)
           } catch (error) { connectionError.value = describeError(error); throw error }
         }
-        return sdk.joinRoom(id, code, handlers)
+        return sdk.joinRoom(id, code, handlers, undefined, options?.create === true)
       },
       getRoomInviteLink: getInviteLink,
       setRoomJoinable: (matchId, joinable) => sdk.setRoomJoinable(matchId, joinable),
@@ -129,7 +133,7 @@ onBeforeUnmount(() => { launchRevision++; clearTimeout(connectTimer); disposeBri
 </script>
 <template>
   <main v-if="game" id="main-content" class="snake-page">
-    <header class="play-heading"><div><NuxtLink class="back-link" :to="`/games/${game.id}`">← 게임 상세</NuxtLink><h1>{{ game.title }}</h1></div><span v-if="user" class="play-connection" role="status">{{ connected ? '● 연결됨 · 기록 자동 저장' : '게임 연결 중…' }}</span></header>
+    <header class="play-heading"><div><NuxtLink class="back-link" :to="`/games/${game.id}`">← 게임 상세</NuxtLink><h1>{{ game.title }}</h1></div><span v-if="user" class="play-connection" role="status">{{ connected ? (game.id === 'yacht' ? '● 연결됨 · 완주 기록 자동 저장' : '● 연결됨 · 기록 자동 저장') : '게임 연결 중…' }}</span></header>
     <div v-if="!ready" class="ranking-placeholder" role="status">로그인을 확인하고 있어요…</div>
     <section v-else-if="!user" class="play-login-panel"><h2>나만의 기록을 시작해 볼까요?</h2><p>로그인하면 바로 게임을 즐길 수 있어요.</p><button class="hub-button hub-button-dark" @click="openLogin()">로그인하고 플레이</button></section>
     <template v-else>
@@ -137,13 +141,13 @@ onBeforeUnmount(() => { launchRevision++; clearTimeout(connectTimer); disposeBri
       <section v-if="currentRoom" class="room-social" aria-label="함께 플레이하는 방">
         <div><strong>친구 대전 · {{ currentRoom.code }}</strong><p>참여한 플레이어의 닉네임을 누르면 친구 관계를 확인할 수 있어요.</p></div>
         <button v-for="player in currentRoom.others" :key="player.userId" class="room-player" @click="openFriends(player)">{{ player.displayName }} ↗</button>
-        <button v-if="user.googleLinked && currentRoom.gameId === 'mungtari' && currentRoom.joinable && currentRoom.others.length === 0" class="hub-button hub-button-dark" @click="socialTab = 'friends'">친구 초대</button>
-        <button v-if="currentRoom.joinable && !currentRoom.others.length" class="hub-button hub-button-outline" :disabled="sharing" @click="shareRoom">{{ sharing ? '링크 준비 중…' : '초대 링크 복사' }}</button>
+        <button v-if="user.googleLinked && canInviteFromRoom(currentRoom)" class="hub-button hub-button-dark" @click="socialTab = 'friends'">친구 초대</button>
+        <button v-if="canInviteFromRoom(currentRoom)" class="hub-button hub-button-outline" :disabled="sharing" @click="shareRoom">{{ sharing ? '링크 준비 중…' : '초대 링크 복사' }}</button>
         <div v-if="sharedLink || shareNote" class="share-result"><p role="status">{{ shareNote }}</p><input v-if="sharedLink" :value="sharedLink" readonly aria-label="방 초대 숏링크" @focus="($event.target as HTMLInputElement).select()"><small>링크는 30분 동안 유효하며, 방장이 대기 중일 때 입장할 수 있어요.</small></div>
       </section>
       <iframe id="game-frame" v-if="src" ref="frame" :src="src" :title="`${game.title} 게임`" class="game-frame" :style="frameStyle" sandbox="allow-scripts allow-same-origin" allow="clipboard-write" referrerpolicy="no-referrer" />
-      <div class="game-toolbar"><p role="status">{{ savedMessage || '한 판이 끝나면 최고 점수가 기록됩니다.' }}</p><button class="hub-button hub-button-outline" @click="launch">게임 새로 열기</button></div>
-      <p class="reload-note">게임을 새로 열면 진행 중인 판과 저장하지 못한 점수는 사라집니다.</p>
+      <div class="game-toolbar"><p role="status">{{ savedMessage || (game.id === 'yacht' ? '대전에서 13개 항목을 모두 채우면 서버가 최고 기록을 저장합니다. 혼자 연습은 브라우저에만 저장돼요.' : '한 판이 끝나면 최고 점수가 기록됩니다.') }}</p><button class="hub-button hub-button-outline" @click="launch">게임 새로 열기</button></div>
+      <p class="reload-note">{{ game.id === 'yacht' ? '진행 중인 대전은 60초 안에 같은 계정으로 재접속하면 이어 할 수 있어요.' : '게임을 새로 열면 진행 중인 판과 저장하지 못한 점수는 사라집니다.' }}</p>
       <GameRanking :game-id="game.id" :refresh-key="refreshKey" />
     </template>
   </main>

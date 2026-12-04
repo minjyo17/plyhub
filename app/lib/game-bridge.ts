@@ -26,7 +26,7 @@ type BridgeOptions = {
   submitScore: (gameId: string, score: number) => Promise<void>
   getTop: (gameId: string, limit: number) => Promise<Ranking>
   // 실시간 방. 없으면 게임의 방 요청은 UNSUPPORTED로 거절한다.
-  joinRoom?: (gameId: string, code: string, handlers: RoomHandlers) => Promise<RoomHandle>
+  joinRoom?: (gameId: string, code: string, handlers: RoomHandlers, options?: {create?: boolean}) => Promise<RoomHandle>
   // 채팅. 없으면 게임의 채팅 요청은 UNSUPPORTED로 거절한다.
   joinChat?: (gameId: string, key: string, handlers: ChatHandlers) => Promise<ChatHandle>
   getRoomInviteLink?: (matchId: string) => Promise<string>
@@ -84,7 +84,7 @@ export function createGameBridge(options: BridgeOptions) {
     if (!disposed && target && client === activeClient) target.postMessage({ channel, type: 'event', clientId: client, event, payload }, options.gameOrigin)
   }
 
-  async function openRoom(client: string, code: string): Promise<Reply> {
+  async function openRoom(client: string, code: string, create = false): Promise<Reply> {
     if (!options.joinRoom) return failure('UNSUPPORTED', '이 플랫폼은 실시간 방을 지원하지 않습니다.')
     closeRoom()
     const ticket = {}
@@ -92,11 +92,30 @@ export function createGameBridge(options: BridgeOptions) {
     const live = () => roomTicket === ticket && client === activeClient && !disposed
     const participants = new Map<string, GuestUser>()
     const report = () => { if (live() && room?.matchId) options.onRoomChange?.({ gameId: options.gameId, code, matchId: room.matchId, joinable: roomJoinable, others: [...participants.values()] }) }
-    let ready = false
+    let ready = false, authoritativeState = false, savedResult = false, lastRoomSignature = ''
     const earlyPresence: { joined: GuestUser[]; left: GuestUser[] }[] = []
     const apply = (joined: GuestUser[], left: GuestUser[]) => { for (const p of left) participants.delete(p.userId); for (const p of joined) participants.set(p.userId, p); report() }
     const handle = await options.joinRoom(options.gameId, code, {
-      onData: (data, from) => { if (live()) emit(client, 'roomData', { data, from }) },
+      onData: (data, from) => {
+        if (!live()) return
+        if (options.gameId === 'yacht' && from.userId === 'server' && data && typeof data === 'object') {
+          const packet = data as {type?: string;state?: {code:string;host:string;phase:string;rankingStatus:string;players:{userId:string;displayName:string;connected:boolean;forfeited:boolean;total:number;scores:Record<string,number>}[]}}
+          const state = packet.state
+          if (packet.type === 'state' && state?.code === code && Array.isArray(state.players) && state.players.length <= 4) {
+            authoritativeState = true
+            participants.clear()
+            for (const p of state.players) if (p.userId !== options.user.userId && p.connected) participants.set(p.userId, {userId:p.userId,displayName:p.displayName})
+            roomJoinable = state.phase === 'lobby' && state.host === options.user.userId && state.players.length < 4
+            const signature = JSON.stringify([roomJoinable,[...participants.values()]])
+            if (signature !== lastRoomSignature) {lastRoomSignature=signature;report()}
+            const me = state.players.find(p => p.userId === options.user.userId)
+            if (!savedResult && state.phase === 'finished' && state.rankingStatus === 'saved' && me && !me.forfeited && Object.keys(me.scores).length === 13 && Number.isInteger(me.total) && me.total >= 0 && me.total <= 375) {
+              savedResult=true;options.onSaved?.(me.total)
+            }
+          }
+        }
+        emit(client, 'roomData', { data, from })
+      },
       onPresence: (joined, left) => { if (live()) { if (ready) apply(joined, left); else earlyPresence.push({ joined, left }); emit(client, 'roomPresence', { joined, left }) } },
       onClose: () => {
         if (!live()) return
@@ -104,12 +123,12 @@ export function createGameBridge(options: BridgeOptions) {
         options.onRoomChange?.(null)
         emit(client, 'roomClosed', {})
       },
-    })
+    }, {create})
     // 기다리는 사이 게임이 다시 연결됐거나 다른 방을 열었으면 이 방은 바로 닫는다.
     if (!live()) { void handle.leave().catch(() => {}); return failure('DISCONNECTED', '방 연결이 취소되었습니다.') }
     room = handle
     reportRoom = report
-    for (const p of handle.others) participants.set(p.userId, p)
+    for (const p of authoritativeState ? [] : handle.others) participants.set(p.userId, p)
     ready = true
     for (const event of earlyPresence) apply(event.joined, event.left)
     report()
@@ -153,7 +172,7 @@ export function createGameBridge(options: BridgeOptions) {
     if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return
     if ((data.method === 'submitScore' && typeof payload.score !== 'number') || (data.method === 'getTop' && typeof payload.limit !== 'number') || (data.method === 'joinRoom' && typeof payload.code !== 'string') || (data.method === 'chatJoin' && typeof payload.key !== 'string') || (data.method === 'chatSend' && typeof payload.text !== 'string')) return
     const roomText = data.method === 'roomSend' ? encodeRoomData(payload.data) : null
-    const fingerprint = JSON.stringify([data.method, data.method === 'submitScore' ? payload.score : data.method === 'getTop' ? payload.limit : data.method === 'joinRoom' ? payload.code : data.method === 'chatJoin' ? payload.key : data.method === 'chatSend' ? payload.text : data.method === 'roomSetJoinable' ? payload.joinable : roomText])
+    const fingerprint = JSON.stringify([data.method, data.method === 'submitScore' ? payload.score : data.method === 'getTop' ? payload.limit : data.method === 'joinRoom' ? [payload.code, payload.create] : data.method === 'chatJoin' ? payload.key : data.method === 'chatSend' ? payload.text : data.method === 'roomSetJoinable' ? payload.joinable : roomText])
     function send(reply: Reply) {
       if (!disposed && client === activeClient && options.frame() === target) target!.postMessage({ channel, type: 'response', clientId: client, id: data.id, ...reply }, options.gameOrigin)
     }
@@ -183,7 +202,9 @@ export function createGameBridge(options: BridgeOptions) {
         }
         if (data.method === 'joinRoom') {
           if (!ROOM_CODE.test(payload.code)) return invalid('방 코드는 영문 대문자·숫자 4~12자입니다.')
-          return await openRoom(client!, payload.code)
+          if (payload.create !== undefined && typeof payload.create !== 'boolean') return invalid('방 생성 옵션이 올바르지 않습니다.')
+          if (payload.create && options.gameId !== 'yacht') return failure('UNSUPPORTED', '이 게임은 명시적인 방 생성을 지원하지 않습니다.')
+          return await openRoom(client!, payload.code, payload.create === true)
         }
         if (data.method === 'roomGetInviteLink') {
           if (!room?.matchId || !options.getRoomInviteLink) return failure('NO_ROOM', '초대할 수 있는 방이 없습니다.')
@@ -193,6 +214,7 @@ export function createGameBridge(options: BridgeOptions) {
           return { ok: true, result: { url } }
         }
         if (data.method === 'roomSetJoinable') {
+          if (options.gameId === 'yacht') return failure('UNSUPPORTED', '입장 가능 상태는 게임 서버가 관리합니다.')
           if (typeof payload.joinable !== 'boolean') return invalid('방 입장 가능 여부를 확인해 주세요.')
           if (!room?.matchId || !options.setRoomJoinable) return failure('NO_ROOM', '참여 중인 방이 없습니다.')
           const ticket = roomTicket, matchId = room.matchId

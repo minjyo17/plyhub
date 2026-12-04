@@ -27,3 +27,9 @@ PlayHub가 등록한 iframe에서만 연결됩니다. 게임은 사용자 로그
 
 
 대기방의 방장은 `await room.getInviteLink()`로 PlayHub 숏링크를 발급할 수 있습니다. 포털이 현재 방을 검증하고 자기 도메인의 `/i/<token>`을 반환합니다. 게임에서 방 코드 URL을 직접 조합하지 마세요. 링크는 30분간 유효하며 방이 종료되거나 시작/만석 상태면 입장할 수 없습니다. 링크를 받은 사람은 포털 로그인 후 자동으로 해당 방에 참여합니다.
+
+
+### 행운의 주사위의 서버 권위 방
+
+`gameId: 'yacht'` 호스트에서는 `await playhub.joinRoom(code, {create:true})`로 새 방을 만들고 `await playhub.joinRoom(code)`로 이미 있는 방에 입장한다. 옵션을 생략하는 기존 게임의 동작은 유지된다. 게임은 `room.send()`로 행동을 전달하고 `room.onMessage()`로 서버 상태를 받는다.
+행운의 주사위의 `roomData` 발신자는 포털이 확인한 `userId: 'server'`다. 멍타리의 peer 메시지와 별도의 게임 프로토콜이며 [규격](../../docs/YACHT_MULTIPLAYER.md)을 따른다. 행운의 주사위는 포털 친구 초대·숏링크·서버 랭킹과 연결된다. `setJoinable`과 클라이언트 점수 제출은 사용하지 않으며 입장 가능 상태와 결과 저장은 서버가 결정한다.

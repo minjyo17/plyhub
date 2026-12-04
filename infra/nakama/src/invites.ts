@@ -17,6 +17,12 @@ function friendRoom(nk: nkruntime.Nakama, userId: string): PlayHubInviteRoom | n
   var rows = nk.storageRead([{ collection: PLAYHUB_ROOM_COLLECTION, key: 'host', userId: userId }]);
   if (!rows.length) return null;
   var room = rows[0].value as PlayHubInviteRoom;
+  if(room.gameId==='yacht') {
+    try {
+      var actual=JSON.parse(nk.matchSignal(room.matchId,JSON.stringify({action:'invite',hostId:userId}))) as PlayHubInviteRoom | null;
+      return actual && actual.joinable && actual.matchId===room.matchId && actual.linkId===room.linkId ? actual : null;
+    } catch (_) {return null;}
+  }
   var members = inviteMembers(nk, room.matchId);
   // The original host socket must still exist. An old code reused later is a different room lifetime.
   if (!members.some(function (p) { return p.userId === userId && p.sessionId === room.sessionId; })) return null;
@@ -86,6 +92,7 @@ var rpcPlayHubInvites: nkruntime.RpcFunction = function (ctx, _logger, nk, paylo
     var own = nk.storageRead([{ collection: PLAYHUB_ROOM_COLLECTION, key: 'host', userId: me }]);
     if (!own.length || own[0].value.matchId !== data.matchId) inviteFail('방장만 방 상태를 변경할 수 있어요.', 7);
     var ownRoom = own[0].value as PlayHubInviteRoom;
+    if(ownRoom.gameId==='yacht') inviteFail('이 게임의 입장 가능 상태는 서버가 관리합니다.',7);
     if (!inviteMembers(nk, ownRoom.matchId).some(function (p) { return p.userId === me && p.sessionId === ownRoom.sessionId; })) inviteFail('종료된 방입니다.');
     ownRoom.joinable = data.joinable;
     nk.storageWrite([{ collection: PLAYHUB_ROOM_COLLECTION, key: 'host', userId: me, value: ownRoom, permissionRead: 0, permissionWrite: 0, version: own[0].version }]);
@@ -100,9 +107,16 @@ var rpcPlayHubInvites: nkruntime.RpcFunction = function (ctx, _logger, nk, paylo
   if (data.action === 'resolve') {
     if (typeof data.token !== 'string' || !/^[0-9a-f]{32}$/.test(data.token)) inviteFail('올바르지 않은 초대 링크입니다.', 3);
     var links = nk.storageRead([{ collection: PLAYHUB_LINK_COLLECTION, key: data.token!, userId: PLAYHUB_LINK_OWNER }]);
-    if (!links.length || Number(links[0].value.expiresAt) <= Date.now()) inviteFail('초대 링크가 만료됐어요. 새 링크를 요청해 주세요.', 5);
+    if (!links.length) inviteFail('초대 링크가 만료됐어요. 새 링크를 요청해 주세요.', 5);
     var linked = links[0].value.room as PlayHubInviteRoom;
     if (linked.hostId === me) inviteFail('내가 만든 방의 초대 링크예요. 방을 연 탭으로 돌아가 주세요.');
+    if(linked.gameId==='yacht') {
+      try {
+        var resumed=JSON.parse(nk.matchSignal(linked.matchId,JSON.stringify({action:'resume',userId:me,linkId:data.token}))) as PlayHubInviteRoom | null;
+        if(resumed && resumed.matchId===linked.matchId && resumed.linkId===data.token) return JSON.stringify({room:resumed});
+      } catch (_) { /* Fall back to a normal, joinable-room check. */ }
+    }
+    if (Number(links[0].value.expiresAt) <= Date.now()) inviteFail('초대 링크가 만료됐어요. 새 링크를 요청해 주세요.', 5);
     var resolved = availableInviteRoom(nk, linked.hostId, linked.matchId, linked.sessionId);
     if (resolved.createdAt !== linked.createdAt || resolved.linkId !== data.token) inviteFail('종료된 방의 초대 링크입니다.');
     return JSON.stringify({ room: resolved });
