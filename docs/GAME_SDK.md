@@ -69,6 +69,28 @@ await room.leave()
 - 방은 게임마다 하나입니다. 새로 joinRoom 하거나 게임이 다시 연결되면 이전 방에서 나갑니다.
 - 추가 오류 code: NO_ROOM(방 없이 send), UNSUPPORTED(방을 지원하지 않는 플랫폼)
 
+## 채팅 (joinChat)
+
+같은 게임에서 **같은 키로 들어온 사람끼리 같은 채팅**이 됩니다. 키는 보통 방 코드(나중에는 로비 방 ID)를 씁니다. Nakama 채팅 채널을 쓰고 소켓은 포털이 엽니다. 게임은 토큰을 모릅니다. 채팅 화면은 게임마다 자기 스타일로 그립니다.
+
+```js
+const chat = await playhub.joinChat('K7Q2X9') // 영문·숫자·._- 1~40자
+chat.history                // 들어올 때 받은 최근 메시지, 오래된 것부터 최대 30개
+chat.onMessage(m => {})     // m = { id, text, from: { userId, displayName }, at(ms) }
+chat.onClose(() => {})      // 연결 끊김 또는 leave()
+await chat.send('ㅋㅋ 빗나감')  // 공백을 뺀 1~200자
+await chat.leave()
+```
+
+- 채널 이름은 포털이 `<gameId>:<key>`로 만들어서 다른 게임과 섞이지 않습니다. 게임이 아무 채널에나 들어갈 수 없습니다.
+- **내가 보낸 메시지도 onMessage로 돌아옵니다.** 보낼 때 화면에 미리 넣지 말고 onMessage에서 그리세요. 내 것인지는 `m.from.userId === playhub.user.userId`로 구분합니다.
+- 받은 text는 다른 사람이 쓴 글입니다. 화면에 넣을 때 반드시 `textContent`를 쓰고 `innerHTML`은 쓰지 마세요.
+- 줄바꿈·제어문자는 공백으로 바뀌고 앞뒤 공백은 지워집니다. 200자가 넘거나 비어 있으면 INVALID_ARGUMENT.
+- 도배 방지로 5초에 5개까지 보낼 수 있습니다. 넘으면 RATE_LIMITED. 잠시 뒤 다시 보내면 됩니다.
+- 채팅은 게임마다 하나입니다. 새로 joinChat 하거나 게임이 다시 연결되면 이전 채팅에서 나갑니다. 방(joinRoom)과는 따로라서 방 없이 채팅만 열 수도 있습니다.
+- 기록은 서버에 남습니다(Nakama 채널 persistence). 같은 키로 다시 들어오면 최근 기록을 다시 받습니다.
+- 추가 오류 code: NO_CHAT(채팅 없이 send), RATE_LIMITED
+
 ## 파일과 책임
 
 | 위치 | 역할 |
@@ -90,7 +112,7 @@ await room.leave()
 
 ## 메시지 경계
 
-채널은 playhub.sdk.v1. method는 connect, submitScore, getTop, joinRoom, roomSend, leaveRoom만 허용합니다. 방 소식은 포털이 type event(roomData, roomPresence, roomClosed)로 현재 연결 ID에만 보냅니다. 양쪽에서 event.origin과 event.source를 확인하고 targetOrigin을 명시합니다. 포털은 등록된 gameId만 사용하며 게임이 다른 게임 ID를 보낼 수 없습니다. 공개 사용자 정보만 응답하고 JWT·refresh token·서버 설정은 게임에 전달하지 않습니다.
+채널은 playhub.sdk.v1. method는 connect, submitScore, getTop, joinRoom, roomSend, leaveRoom, chatJoin, chatSend, chatLeave만 허용합니다. 방·채팅 소식은 포털이 type event(roomData, roomPresence, roomClosed, chatMessage, chatClosed)로 현재 연결 ID에만 보냅니다. 양쪽에서 event.origin과 event.source를 확인하고 targetOrigin을 명시합니다. 포털은 등록된 gameId만 사용하며 게임이 다른 게임 ID를 보낼 수 없습니다. 공개 사용자 정보만 응답하고 JWT·refresh token·서버 설정은 게임에 전달하지 않습니다.
 
 연결 ID로 재진입 이전 응답을 무시합니다. 최근 요청 ID를 메모리 캐시에서 중복 처리하고 동시 처리 요청은 16개로 제한합니다. 이는 영구적인 exactly-once 보장이 아닙니다. 서버의 BEST 규칙으로 재제출해도 최고 기록이 낮아지지 않습니다. 점수 진위 검증이나 공개 서비스 수준의 서버 권위 판정은 아직 구현하지 않았습니다.
 

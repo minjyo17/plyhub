@@ -1,10 +1,21 @@
-import type { GuestUser, Ranking, RoomHandle, RoomHandlers } from './playhub'
+import type { ChatHandle, ChatHandlers, GuestUser, Ranking, RoomHandle, RoomHandlers } from './playhub'
 
 const channel = 'playhub.sdk.v1'
-const methods = ['connect', 'submitScore', 'getTop', 'joinRoom', 'roomSend', 'leaveRoom']
+const methods = ['connect', 'submitScore', 'getTop', 'joinRoom', 'roomSend', 'leaveRoom', 'chatJoin', 'chatSend', 'chatLeave']
 // playhub.ts의 ROOM_CODE·MAX_ROOM_MESSAGE와 같은 값. 테스트가 이 파일만 불러오도록 값은 따로 둔다.
 const ROOM_CODE = /^[A-Z0-9]{4,12}$/
 const MAX_ROOM_MESSAGE = 4096
+// playhub.ts의 CHAT_KEY·MAX_CHAT_TEXT와 같은 값.
+const CHAT_KEY = /^[A-Za-z0-9._-]{1,40}$/
+const MAX_CHAT_TEXT = 200
+// 도배 방지: 최근 CHAT_WINDOW_MS 동안 CHAT_BURST개까지만 보낸다.
+const CHAT_BURST = 5
+const CHAT_WINDOW_MS = 5000
+function cleanChat(value: unknown) {
+  if (typeof value !== 'string') return null
+  const text = value.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim()
+  return text && text.length <= MAX_CHAT_TEXT ? text : null
+}
 type BridgeOptions = {
   host: Pick<Window, 'addEventListener' | 'removeEventListener'>
   frame: () => Window | null
@@ -15,6 +26,9 @@ type BridgeOptions = {
   getTop: (gameId: string, limit: number) => Promise<Ranking>
   // 실시간 방. 없으면 게임의 방 요청은 UNSUPPORTED로 거절한다.
   joinRoom?: (gameId: string, code: string, handlers: RoomHandlers) => Promise<RoomHandle>
+  // 채팅. 없으면 게임의 채팅 요청은 UNSUPPORTED로 거절한다.
+  joinChat?: (gameId: string, key: string, handlers: ChatHandlers) => Promise<ChatHandle>
+  now?: () => number
   onConnect?: () => void
   onSaved?: (score: number) => void
 }
@@ -38,10 +52,21 @@ export function createGameBridge(options: BridgeOptions) {
   // 게임 하나당 방은 하나. ticket으로 이미 닫은 방의 늦은 이벤트를 버린다.
   let room: RoomHandle | null = null
   let roomTicket: object | null = null
+  // 채팅도 게임 하나당 하나.
+  let chat: ChatHandle | null = null
+  let chatTicket: object | null = null
+  let chatSent: number[] = []
+  const now = options.now ?? (() => Date.now())
 
   function closeRoom() {
     const current = room
     room = null; roomTicket = null
+    void current?.leave().catch(() => {})
+  }
+
+  function closeChat() {
+    const current = chat
+    chat = null; chatTicket = null; chatSent = []
     void current?.leave().catch(() => {})
   }
 
@@ -71,6 +96,25 @@ export function createGameBridge(options: BridgeOptions) {
     return { ok: true, result: { code, others: handle.others } }
   }
 
+  async function openChat(client: string, key: string): Promise<Reply> {
+    if (!options.joinChat) return failure('UNSUPPORTED', '이 플랫폼은 채팅을 지원하지 않습니다.')
+    closeChat()
+    const ticket = {}
+    chatTicket = ticket
+    const live = () => chatTicket === ticket && client === activeClient && !disposed
+    const handle = await options.joinChat(options.gameId, key, {
+      onMessage: message => { if (live()) emit(client, 'chatMessage', message) },
+      onClose: () => {
+        if (!live()) return
+        chat = null; chatTicket = null
+        emit(client, 'chatClosed', {})
+      },
+    })
+    if (!live()) { void handle.leave().catch(() => {}); return failure('DISCONNECTED', '채팅 연결이 취소되었습니다.') }
+    chat = handle
+    return { ok: true, result: { key, history: handle.history } }
+  }
+
   async function receive(event: MessageEvent) {
     const target = options.frame()
     if (disposed || !target || event.source !== target || event.origin !== options.gameOrigin) return
@@ -81,14 +125,15 @@ export function createGameBridge(options: BridgeOptions) {
       activeClient = data.clientId
       cache.clear()
       closeRoom()
+      closeChat()
     }
     if (data.clientId !== activeClient) return
     const client = activeClient
     const payload = data.payload
     if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return
-    if ((data.method === 'submitScore' && typeof payload.score !== 'number') || (data.method === 'getTop' && typeof payload.limit !== 'number') || (data.method === 'joinRoom' && typeof payload.code !== 'string')) return
+    if ((data.method === 'submitScore' && typeof payload.score !== 'number') || (data.method === 'getTop' && typeof payload.limit !== 'number') || (data.method === 'joinRoom' && typeof payload.code !== 'string') || (data.method === 'chatJoin' && typeof payload.key !== 'string') || (data.method === 'chatSend' && typeof payload.text !== 'string')) return
     const roomText = data.method === 'roomSend' ? encodeRoomData(payload.data) : null
-    const fingerprint = JSON.stringify([data.method, data.method === 'submitScore' ? payload.score : data.method === 'getTop' ? payload.limit : data.method === 'joinRoom' ? payload.code : roomText])
+    const fingerprint = JSON.stringify([data.method, data.method === 'submitScore' ? payload.score : data.method === 'getTop' ? payload.limit : data.method === 'joinRoom' ? payload.code : data.method === 'chatJoin' ? payload.key : data.method === 'chatSend' ? payload.text : roomText])
     function send(reply: Reply) {
       if (!disposed && client === activeClient && options.frame() === target) target!.postMessage({ channel, type: 'response', clientId: client, id: data.id, ...reply }, options.gameOrigin)
     }
@@ -130,6 +175,25 @@ export function createGameBridge(options: BridgeOptions) {
           closeRoom()
           return { ok: true, result: { left: true } }
         }
+        if (data.method === 'chatJoin') {
+          if (!CHAT_KEY.test(payload.key)) return invalid('채팅 키는 영문·숫자·._- 1~40자입니다.')
+          return await openChat(client!, payload.key)
+        }
+        if (data.method === 'chatSend') {
+          const text = cleanChat(payload.text)
+          if (text === null) return invalid(`채팅은 공백을 뺀 1~${MAX_CHAT_TEXT}자여야 합니다.`)
+          if (!chat) return failure('NO_CHAT', '참여 중인 채팅이 없습니다.')
+          const t = now()
+          chatSent = chatSent.filter(at => t - at < CHAT_WINDOW_MS)
+          if (chatSent.length >= CHAT_BURST) return failure('RATE_LIMITED', '채팅을 너무 빨리 보내고 있어요. 잠시 후 다시 보내 주세요.')
+          chatSent.push(t)
+          await chat.send(text)
+          return { ok: true, result: { sent: true } }
+        }
+        if (data.method === 'chatLeave') {
+          closeChat()
+          return { ok: true, result: { left: true } }
+        }
         if (!Number.isInteger(payload.limit) || payload.limit < 1 || payload.limit > 100) return invalid('랭킹 개수가 올바르지 않습니다.')
         return { ok: true, result: await options.getTop(options.gameId, payload.limit) }
       } catch {
@@ -147,6 +211,7 @@ export function createGameBridge(options: BridgeOptions) {
   return () => {
     disposed = true; activeClient = null; cache.clear()
     closeRoom()
+    closeChat()
     options.host.removeEventListener('message', receive)
   }
 }

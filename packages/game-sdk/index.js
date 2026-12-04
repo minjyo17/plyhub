@@ -9,6 +9,15 @@ const isRecord = value => value && typeof value === 'object' && !Array.isArray(v
 const validUser = value => isRecord(value) && typeof value.userId === 'string' && typeof value.displayName === 'string'
 const roomCode = /^[A-Z0-9]{4,12}$/
 const maxRoomMessage = 4096
+const chatKey = /^[A-Za-z0-9._-]{1,40}$/
+const maxChatText = 200
+const cleanChat = value => {
+  if (typeof value !== 'string') return null
+  const text = value.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim()
+  return text && text.length <= maxChatText ? text : null
+}
+const validChat = value => isRecord(value) && typeof value.id === 'string' && cleanChat(value.text) === value.text && validUser(value.from) && Number.isFinite(value.at)
+const copyChat = value => ({ id: value.id, text: value.text, from: { userId: value.from.userId, displayName: value.from.displayName }, at: value.at })
 const validRank = value => validUser(value) && Number.isSafeInteger(value.rank) && value.rank > 0 && Number.isSafeInteger(value.score) && value.score >= 0 && value.score <= maxScore
 
 export async function connectPlayHub({ platformOrigin, timeoutMs = 15000 } = {}) {
@@ -23,10 +32,17 @@ export async function connectPlayHub({ platformOrigin, timeoutMs = 15000 } = {})
   let disposed = false
   let room = null
   let early = null // joinRoom 응답보다 먼저 온 방 이벤트
+  let chat = null
+  let earlyChat = null // joinChat 응답보다 먼저 온 채팅 이벤트
   function receive(event) {
     if (event.source !== host || event.origin !== platformOrigin) return
     const data = event.data
     if (isRecord(data) && data.channel === channel && data.type === 'event' && data.clientId === clientId) {
+      if (typeof data.event === 'string' && data.event.startsWith('chat')) {
+        if (chat) chat.handle(data.event, data.payload)
+        else if (earlyChat && earlyChat.length < 64) earlyChat.push([data.event, data.payload])
+        return
+      }
       if (room) room.handle(data.event, data.payload)
       else if (early && early.length < 64) early.push([data.event, data.payload])
       return
@@ -44,6 +60,7 @@ export async function connectPlayHub({ platformOrigin, timeoutMs = 15000 } = {})
     if (disposed) return
     disposed = true
     room?.close()
+    chat?.close()
     window.removeEventListener('message', receive)
     for (const item of pending.values()) {
       clearTimeout(item.timer); clearInterval(item.retry)
@@ -105,7 +122,75 @@ export async function connectPlayHub({ platformOrigin, timeoutMs = 15000 } = {})
       for (const [event, payload] of buffered) room.handle(event, payload)
       return room.api
     },
+    // 채팅. 같은 게임에서 같은 키로 들어온 사람끼리 같은 채널이 된다. 내가 보낸 메시지도 onMessage로 돌아온다.
+    async joinChat(key) {
+      if (typeof key !== 'string' || !chatKey.test(key)) throw fail('INVALID_ARGUMENT', '채팅 키는 영문·숫자·._- 1~40자여야 합니다.')
+      chat?.close()
+      chat = null
+      const buffered = earlyChat = []
+      let result
+      try { result = await request('chatJoin', { key }) } finally { if (earlyChat === buffered) earlyChat = null }
+      if (!isRecord(result) || result.key !== key || !Array.isArray(result.history) || !result.history.every(validChat)) throw fail('INVALID_RESPONSE', '잘못된 채팅 응답입니다.')
+      chat = createChat(key, result.history.map(copyChat))
+      for (const [event, payload] of buffered) chat.handle(event, payload)
+      return chat.api
+    },
     dispose,
+  }
+
+  function createChat(key, history) {
+    const listeners = { message: new Set(), close: new Set() }
+    const backlog = []
+    const seen = new Set(history.map(m => m.id))
+    let closed = false
+    const call = (type, ...args) => {
+      if (type === 'message' && !listeners.message.size) { if (backlog.length < 64) backlog.push(args); return }
+      for (const listener of listeners[type]) { try { listener(...args) } catch (error) { console.error(error) } }
+    }
+    const on = type => listener => {
+      if (typeof listener !== 'function') throw fail('INVALID_ARGUMENT', '리스너는 함수여야 합니다.')
+      listeners[type].add(listener)
+      if (type === 'message' && backlog.length) {
+        const waiting = backlog.splice(0)
+        queueMicrotask(() => { for (const args of waiting) if (!closed) call('message', ...args) })
+      }
+      return () => listeners[type].delete(listener)
+    }
+    const self = {
+      close() {
+        if (closed) return
+        closed = true
+        if (chat === self) chat = null
+        call('close')
+      },
+      handle(event, payload) {
+        if (closed) return
+        if (event === 'chatMessage' && validChat(payload) && !seen.has(payload.id)) {
+          seen.add(payload.id)
+          if (seen.size > 500) seen.delete(seen.values().next().value)
+          call('message', copyChat(payload))
+        } else if (event === 'chatClosed') self.close()
+      },
+      api: Object.freeze({
+        key,
+        get history() { return history.map(copyChat) },
+        get closed() { return closed },
+        async send(text) {
+          if (closed) throw fail('NO_CHAT', '이미 나간 채팅입니다.')
+          const clean = cleanChat(text)
+          if (clean === null) throw fail('INVALID_ARGUMENT', `채팅은 공백을 뺀 1~${maxChatText}자여야 합니다.`)
+          await request('chatSend', { text: clean })
+        },
+        async leave() {
+          if (closed) return
+          self.close()
+          try { await request('chatLeave') } catch { /* 이미 끊긴 연결이면 포털이 정리한다 */ }
+        },
+        onMessage: on('message'),
+        onClose: on('close'),
+      }),
+    }
+    return self
   }
 
   function createRoom(code, initial) {

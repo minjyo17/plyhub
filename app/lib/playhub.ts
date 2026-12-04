@@ -15,6 +15,19 @@ export type RoomHandlers = {
 export type RoomHandle = { others: GuestUser[]; send: (data: unknown) => Promise<void>; leave: () => Promise<void> }
 export const ROOM_CODE = /^[A-Z0-9]{4,12}$/
 export const MAX_ROOM_MESSAGE = 4096
+// 채팅. 같은 게임에서 같은 키로 들어온 사람끼리 같은 채널이 된다. 키는 보통 방 코드나 방 ID.
+export type ChatMessage = { id: string; text: string; from: GuestUser; at: number }
+export type ChatHandlers = { onMessage: (message: ChatMessage) => void; onClose: () => void }
+export type ChatHandle = { history: ChatMessage[]; send: (text: string) => Promise<void>; leave: () => Promise<void> }
+export const CHAT_KEY = /^[A-Za-z0-9._-]{1,40}$/
+export const MAX_CHAT_TEXT = 200
+export const CHAT_HISTORY = 30
+// 앞뒤 공백을 뺀 1~200자. 줄바꿈·제어문자는 공백 하나로 바꾼다.
+export function cleanChatText(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const text = value.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim()
+  return text && text.length <= MAX_CHAT_TEXT ? text : null
+}
 type GuestStorage = Pick<Storage, 'getItem' | 'setItem'>
 
 const LEADERBOARDS: Record<string, string> = {
@@ -401,6 +414,66 @@ export function createPlayHubSdk(options: ConnectionOptions, storage: GuestStora
         }
       } catch (error) {
         // A socket may become connected after close() ran while connect/createMatch was pending.
+        try { close() } finally { socket.disconnect(false) }
+        throw error
+      }
+    },
+    // 채팅도 방처럼 이 포털 사용자에게 묶인 소켓 하나를 쓰고, 로그아웃하면 같이 닫힌다.
+    async joinChat(gameId: string, key: string, handlers: ChatHandlers): Promise<ChatHandle> {
+      leaderboardFor(gameId)
+      if (!CHAT_KEY.test(key)) throw new Error('Invalid chat key')
+      const expected = revision
+      const active = await authenticated(async active => active)
+      current(expected)
+      const socket = client.createSocket(url.protocol === 'https:', false)
+      let closed = false
+      const close = () => {
+        if (closed) return
+        closed = true; rooms.delete(close)
+        try { socket.disconnect(false) } finally { handlers.onClose() }
+      }
+      const live = () => {
+        if (closed) return false
+        try { current(expected); return true } catch { close(); return false }
+      }
+      const toMessage = (m: { message_id?: string; sender_id?: string; username?: string; content?: unknown; create_time?: string }): ChatMessage | null => {
+        const content = m.content as { text?: unknown } | undefined
+        const text = cleanChatText(content?.text)
+        if (!m.message_id || !m.sender_id || text === null) return null
+        const at = Date.parse(m.create_time || '')
+        return { id: m.message_id, text, from: { userId: m.sender_id, displayName: m.username || `guest_${m.sender_id.slice(0, 8)}` }, at: Number.isFinite(at) ? at : Date.now() }
+      }
+      rooms.add(close)
+      socket.ondisconnect = close
+      try {
+        await socket.connect(active, false)
+        current(expected)
+        if (closed) throw new Error('Chat closed')
+        // type 1 = 이름으로 모이는 채팅방. persistence로 최근 기록을 남긴다.
+        const channel = await socket.joinChat(`${gameId}:${key}`, 1, true, false)
+        current(expected)
+        if (closed) throw new Error('Chat closed')
+        socket.onchannelmessage = event => {
+          if (!live() || event.channel_id !== channel.id) return
+          const message = toMessage(event)
+          if (message) handlers.onMessage(message)
+        }
+        const list = await client.listChannelMessages(active, channel.id, CHAT_HISTORY, false)
+        current(expected)
+        const history = (list.messages || []).map(toMessage).filter((m): m is ChatMessage => m !== null).reverse()
+        return {
+          history,
+          async send(text: string) {
+            current(expected)
+            if (closed) throw new Error('Chat closed')
+            const clean = cleanChatText(text)
+            if (clean === null) throw new Error('Invalid chat text')
+            await socket.writeChatMessage(channel.id, { text: clean })
+            current(expected)
+          },
+          async leave() { close() },
+        }
+      } catch (error) {
         try { close() } finally { socket.disconnect(false) }
         throw error
       }
