@@ -1,0 +1,65 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; }
+body {
+  font-family: 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, -apple-system, sans-serif;
+  color: #4a3428;
+  background: #f4ead8;
+  display: flex;
+  justify-content: center;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.app { width: min(1100px, 100%); padding: 16px 16px 24px; }
+
+.stage { position: relative; border-radius: 18px; overflow: hidden; border: 3px solid #4a3428; background: #9fd36f; }
+canvas { display: block; width: 100%; aspect-ratio: 16 / 9; touch-action: none; }
+
+.overlay {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  background: rgba(74, 52, 40, 0.35); padding: 12px;
+}
+.overlay.hidden { display: none; }
+.card {
+  width: min(540px, 100%); max-height: 100%; overflow: auto;
+  background: #fffaf1; border: 3px solid #4a3428; border-radius: 20px;
+  padding: 18px 22px; text-align: center; box-shadow: 0 6px 0 #4a3428;
+}
+h1, h2 { margin: 0 0 6px; font-size: 30px; font-weight: 900; }
+.lead { margin: 0 0 10px; font-size: 15px; line-height: 1.5; }
+.how { list-style: none; margin: 0 0 10px; padding: 8px 12px; text-align: left; font-size: 13px; background: #f4ead8; border-radius: 12px; }
+.how li { margin: 3px 0; }
+.how b { display: inline-block; min-width: 44px; }
+.pick { margin: 10px 0 6px; font-weight: 800; font-size: 14px; }
+
+.breeds { display: flex; gap: 10px; justify-content: center; }
+.breed {
+  width: 96px; padding: 4px 4px 6px; border: 3px solid #4a3428; border-radius: 14px;
+  background: #fffaf1; font: inherit; font-weight: 800; font-size: 13px; color: #4a3428; cursor: pointer;
+}
+.breed img { display: block; width: 80px; height: 80px; margin: 0 auto; object-fit: contain; }
+.breed.on { background: #ffe39a; transform: translateY(-3px); box-shadow: 0 3px 0 #4a3428; }
+
+.modes { display: flex; gap: 10px; justify-content: center; margin-top: 6px; }
+.modes button, .dash, .sound {
+  font: inherit; font-weight: 800; color: #4a3428; cursor: pointer;
+  border: 3px solid #4a3428; border-radius: 14px; background: #fffaf1;
+}
+.modes button { min-width: 120px; padding: 10px 16px; font-size: 18px; }
+.modes button.primary { background: #f2b84b; }
+.modes button:hover { transform: translateY(-2px); }
+
+.note { min-height: 18px; margin: 0 0 6px; font-size: 13px; color: #7a6352; }
+.ranks { margin: 0 auto 10px; padding: 0; list-style: none; max-width: 300px; font-size: 14px; }
+.ranks li { display: flex; justify-content: space-between; padding: 3px 8px; border-radius: 8px; }
+.ranks li.me { background: #ffe39a; font-weight: 800; }
+
+.bar { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+.dash { padding: 12px 28px; font-size: 18px; background: #f2b84b; display: none; }
+.hint { flex: 1; font-size: 13px; color: #7a6352; }
+.sound { padding: 6px 10px; font-size: 12px; }
+
+/* 휴대폰: 대시 버튼을 크게 보여 준다 */
+@media (pointer: coarse) {
+  .dash { display: inline-block; }
+  .hint { display: none; }
+}

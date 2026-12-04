@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+  <title>목욕 싫어 멍!</title>
+  <link rel="stylesheet" href="./src/style.css">
+</head>
+<body>
+  <main class="app">
+    <div class="stage">
+      <canvas id="game" width="1600" height="900" aria-label="목욕 싫어 멍! 게임 화면"></canvas>
+
+      <div id="menu" class="overlay">
+        <div class="card">
+          <h1>목욕 싫어 멍!</h1>
+          <p class="lead">목욕 도구들이 강아지들을 씻기려고 몰려와요.<br>팀원과 함께 끝까지 버티면 이겨요!</p>
+          <ul class="how">
+            <li><b>이동</b> 방향키 또는 WASD (휴대폰은 화면을 끌기)</li>
+            <li><b>대시</b> 스페이스 — 잠깐 빨라지고 안 맞아요</li>
+            <li><b>살리기</b> 수건 쓴 팀원 옆에 잠깐 서 있으면 부활!</li>
+            <li><b>승리</b> 4라운드 뒤 더 많이 남은 팀이 이겨요</li>
+          </ul>
+          <p class="pick">내 강아지</p>
+          <div id="breeds" class="breeds"></div>
+          <p class="pick">팀 인원 (나머지는 컴퓨터 강아지)</p>
+          <div class="modes">
+            <button data-size="2" type="button">2 : 2</button>
+            <button data-size="3" type="button" class="primary">3 : 3</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="result" class="overlay hidden">
+        <div class="card">
+          <h2 id="result-title"></h2>
+          <p id="result-detail" class="lead"></p>
+          <p id="result-save" class="note"></p>
+          <ol id="ranks" class="ranks"></ol>
+          <div class="modes">
+            <button id="again" type="button" class="primary">한 판 더</button>
+            <button id="to-menu" type="button">처음으로</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="bar">
+      <button id="dash" type="button" class="dash">대시</button>
+      <span class="hint">방향키·WASD로 이동, 스페이스로 대시</span>
+      <button id="sound" type="button" class="sound"></button>
+    </div>
+  </main>
+  <script type="module" src="./src/main.ts"></script>
+</body>
+</html>

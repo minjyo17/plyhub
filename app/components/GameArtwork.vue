@@ -5,5 +5,6 @@ defineProps<{ gameId: string }>()
 <template>
   <CosmicArtwork v-if="gameId === 'cosmic-merge'" />
   <MungtariArtwork v-else-if="gameId === 'mungtari'" />
+  <BathDodgeArtwork v-else-if="gameId === 'bath-dodge'" />
   <SnakeArtwork v-else />
 </template>

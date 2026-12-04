@@ -68,6 +68,7 @@ Node 22.22.3으로 `npm ci`, `npm run typecheck`, `npm run build`도 실행할 �
 | 스네이크 | https://plyhub-gh71.vercel.app | `NUXT_PUBLIC_SNAKE_GAME_URL` |
 | 코스믹 머지 | https://plyhub-hssa.vercel.app | `NUXT_PUBLIC_COSMIC_MERGE_GAME_URL` |
 | 멍타리 | https://mungtari.vercel.app | `NUXT_PUBLIC_MUNGTARI_GAME_URL` |
+| 목욕 싫어 멍! | https://bath-dodge.vercel.app (배포 전) | `NUXT_PUBLIC_BATH_DODGE_GAME_URL` |
 
 Vercel에 위 환경변수가 설정되어 있으면 코드의 기본값보다 우선합니다. 기존 값이 로컬 주소라면 운영 주소로 바꾸거나 해당 환경변수를 제거한 뒤 포털을 재배포하세요.
 
