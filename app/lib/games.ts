@@ -31,6 +31,17 @@ export const games = [{
   about: '이웃집 강아지 콩이와 보리가 울타리를 사이에 두고 뼈다귀를 던집니다. 매 턴 바뀌는 바람을 계산해 각도와 힘을 정하고, 더블 뼈다귀·왕뼈다귀 같은 아이템으로 승부를 뒤집어 보세요.',
   rules: ['직격 25, 머리 명중 35, 근처에 떨어지면 10 데미지.', '보리의 HP를 먼저 0으로 만들면 승리해요.', '이기면 남은 HP·빨리 이긴 정도·난이도로 점수가 매겨져요.'],
   urlKey: 'mungtariGameUrl', frameHeight: 760,
+}, {
+  // 지금은 나 + 컴퓨터 강아지들. 온라인 팀 대전이 붙으면 multiplayer: true로 바꾼다.
+  id: 'bath-dodge', multiplayer: false, title: '목욕 싫어 멍!', subtitle: '물줄기 피해서, 친구 구하기.',
+  description: '빨강 팀과 파랑 팀 강아지들이 목욕 도구 보스의 공격을 피해 끝까지 버텨요.',
+  genre: '팀 피하기', tags: ['피하기', '팀전', '봇 대전'],
+  controls: '방향키 · WASD 이동 · Space 대시 · 화면 끌기',
+  controlsNote: '쓰러진 팀원 옆에 잠깐 서 있으면 다시 살아나요',
+  aboutTitle: '목욕은 싫어, 친구는 좋아.',
+  about: '호스, 비누, 샤워기, 드라이기가 차례로 강아지들을 씻기러 옵니다. 경고 표시를 보고 물줄기와 물방울을 피하고, 붙잡힌 팀원은 옆에 서서 구해 주세요. 4라운드 동안 더 많이 살아남은 팀이 이겨요.',
+  rules: ['한 번 맞으면 목욕 당해서 쓰러져요.', '쓰러진 팀원 옆에 1.3초 서 있으면 살아나요.', '버틴 시간, 살려 준 횟수, 팀 승리로 점수가 매겨져요.'],
+  urlKey: 'bathDodgeGameUrl', frameHeight: 820,
 }] as const
 export type Game = (typeof games)[number]
 export function findGame(id: unknown): Game | undefined {
