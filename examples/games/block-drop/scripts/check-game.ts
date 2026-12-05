@@ -1,5 +1,6 @@
 // game.ts 간단 검증. 실행: npm test
-import { H, W, collides, emptyBoard, ghostRow, hardDrop, makeRng, newGame, rotate, shapeOf, shift, step, type Game } from '../src/game.ts';
+import { ATTACK, GARBAGE, H, W, addGarbage, collides, emptyBoard, ghostRow, hardDrop, makeRng, newGame, rotate, shapeOf, shift, step, type Game } from '../src/game.ts';
+import { aliveOf, encodeBoard, outcome, parseNet, pickTarget } from '../src/net.ts';
 
 let fails = 0;
 const check = (name: string, ok: boolean, extra = '') => {
@@ -96,6 +97,48 @@ const put = (g: Game, kind: number) => {
   let guard = 0;
   while (!step(g).locked && guard++ < 50);
   check('바닥에서 붙고 다음 블록', g.board.some((row) => row.some(Boolean)) && g.piece.r <= 0);
+}
+
+// 9) 대전: 같은 seed면 같은 블록 순서
+{
+  const a = newGame(makeRng(42)), b = newGame(makeRng(42));
+  const seq = (g: Game) => Array.from({ length: 20 }, () => (hardDrop(g), g.piece.kind)).join('');
+  check('같은 seed = 같은 블록 순서', seq(a) === seq(b));
+}
+
+// 10) 방해줄: 2줄 이상부터 보내고, 다음 블록이 붙을 때 아래에서 올라온다
+{
+  check('보내는 방해줄 1·2·3·4줄 → 0·1·2·4', ATTACK.slice(1).join() === '0,1,2,4');
+  const g = newGame(makeRng(10));
+  g.pending.push(3, 3);
+  hardDrop(g);
+  const bottom = g.board[H - 1];
+  check('방해줄 2줄이 바닥에 생김', g.board[H - 2].every((v, c) => (c === 3 ? v === 0 : v === GARBAGE)) && bottom[3] === 0 && bottom.filter((v) => v === GARBAGE).length === W - 1);
+  check('받은 방해줄은 비워짐', g.pending.length === 0 && !g.over);
+  const full = newGame(makeRng(11));
+  full.board[0][0] = 1;
+  addGarbage(full, [5]);
+  check('꼭대기 블록이 밀려나면 끝', full.over);
+}
+
+// 11) 대전 메시지 검사와 승패
+{
+  const g = newGame(makeRng(12));
+  const b = encodeBoard(g);
+  check('판 문자열 200자, 떨어지는 블록 포함', b.length === W * H && /[1-7]/.test(b));
+  check('정상 메시지 통과', !!parseNet({ t: 'b', b, s: 10, d: false }) && !!parseNet({ t: 'atk', to: 'u1', n: 4 }));
+  check(
+    '이상한 메시지 거절',
+    [null, [], { t: 'b', b: 'x', s: 0, d: false }, { t: 'b', b, s: -1, d: false }, { t: 'atk', to: 'u1', n: 9 }, { t: 'atk', to: 1, n: 1 }, { t: '?' }].every((v) => parseNet(v) === null),
+  );
+  const order = ['a', 'b', 'c'];
+  const here = new Set(order);
+  check('셋 다 살아 있으면 계속', !outcome(aliveOf(order, here, new Set())).done);
+  check('한 명 남으면 승자', outcome(aliveOf(order, here, new Set(['a', 'c']))).winner === 'b');
+  here.delete('b');
+  check('나간 사람은 탈락으로 본다', outcome(aliveOf(order, here, new Set(['a']))).winner === 'c');
+  check('모두 끝나면 무승부', (({ done, winner }) => done && winner === null)(outcome(aliveOf(order, here, new Set(['a', 'c'])))));
+  check('방해줄 대상은 나를 뺀 생존자', pickTarget(['a', 'b'], 'a') === 'b' && pickTarget(['a'], 'a') === null);
 }
 
 if (fails) {

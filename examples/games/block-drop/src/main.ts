@@ -1,8 +1,9 @@
-import { connection, embedded, reportHeight, saveScore, topRanks } from './platform';
-import { H, W, dropInterval, ghostRow, hardDrop, levelOf, newGame, rotate, shapeOf, shift, step, type Game } from './game';
+import { connection, embedded, platformOrigin, reportHeight, saveScore, topRanks } from './platform';
+import { H, W, dropInterval, ghostRow, hardDrop, levelOf, makeRng, newGame, rotate, shapeOf, shift, step, type Game } from './game';
+import { setupOnline } from './online';
 
-// I O T S Z J L
-const COLORS = ['', '#4dd9ff', '#ffd84d', '#b57bff', '#5fe08a', '#ff6b7a', '#5b8cff', '#ff9f4d'];
+// I O T S Z J L, 8 방해줄
+const COLORS = ['', '#4dd9ff', '#ffd84d', '#b57bff', '#5fe08a', '#ff6b7a', '#5b8cff', '#ff9f4d', '#6b6894'];
 const CELL = 30;
 const BEST_KEY = 'block-drop.best';
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -13,7 +14,9 @@ const nextCtx = $<HTMLCanvasElement>('next').getContext('2d')!;
 let game: Game;
 let best = Number(localStorage.getItem(BEST_KEY) ?? 0);
 let paused = false;
+let halted = false; // 대전에서 이겨서 멈춘 판
 let lastDrop = 0;
+let online: ReturnType<typeof setupOnline> | null = null;
 
 function block(c: CanvasRenderingContext2D, x: number, y: number, size: number, color: string, alpha = 1) {
   c.globalAlpha = alpha;
@@ -22,6 +25,15 @@ function block(c: CanvasRenderingContext2D, x: number, y: number, size: number, 
   c.fillStyle = 'rgba(255,255,255,0.25)';
   c.fillRect(x + 1, y + 1, size - 2, 4);
   c.globalAlpha = 1;
+}
+
+/** 상대 미니 보기: 칸마다 한 글자(0~8)인 판 */
+function drawCells(c: CanvasRenderingContext2D, cells: string, size: number) {
+  c.clearRect(0, 0, W * size, H * size);
+  for (let i = 0; i < cells.length; i++) {
+    const v = Number(cells[i]);
+    if (v) block(c, (i % W) * size, Math.floor(i / W) * size, size, COLORS[v]);
+  }
 }
 
 function draw() {
@@ -55,9 +67,11 @@ function draw() {
   $('lines').textContent = String(game.lines);
 }
 
-function start() {
-  game = newGame();
+/** seed가 있으면 대전: 모두 같은 블록 순서 */
+function start(seed: number | null = null) {
+  game = newGame(seed === null ? Math.random : makeRng(seed));
   paused = false;
+  halted = false;
   lastDrop = performance.now();
   $('over').hidden = true;
   $('paused').hidden = true;
@@ -65,35 +79,41 @@ function start() {
 }
 
 function setPaused(value: boolean) {
-  if (game.over) return;
+  if (game.over || online?.active) return;
   paused = value;
   $('paused').hidden = !paused;
   lastDrop = performance.now();
 }
 
 function loop(now: number) {
-  if (!paused && !game.over && now - lastDrop >= dropInterval(levelOf(game.lines))) {
+  if (!paused && !halted && !online?.waiting && !game.over && now - lastDrop >= dropInterval(levelOf(game.lines))) {
     lastDrop = now;
-    step(game);
-    draw();
-    if (game.over) void endGame();
+    after(step(game).cleared);
   }
+  online?.tick(now);
   requestAnimationFrame(loop);
+}
+
+function after(cleared: number) {
+  online?.cleared(cleared);
+  draw();
+  if (!game.over) return;
+  if (online?.active) online.dead();
+  else void endGame();
 }
 
 type Action = 'left' | 'right' | 'rotate' | 'rotateBack' | 'down' | 'drop';
 function act(action: Action) {
-  if (paused || game.over) return;
+  if (paused || halted || game.over) return;
   if (action === 'left') shift(game, -1);
   else if (action === 'right') shift(game, 1);
   else if (action === 'rotate') rotate(game, 1);
   else if (action === 'rotateBack') rotate(game, -1);
   else if (action === 'down') {
-    step(game, true);
     lastDrop = performance.now();
-  } else hardDrop(game);
+    return after(step(game, true).cleared);
+  } else return after(hardDrop(game));
   draw();
-  if (game.over) void endGame();
 }
 
 // 포털 연결은 게임 시작과 동시에 백그라운드로. 실패해도 게임은 그대로 할 수 있다.
@@ -103,6 +123,13 @@ else {
   playerEl.textContent = 'PlayHub에 연결하는 중...';
   void connection.then((sdk) => {
     playerEl.textContent = sdk ? sdk.user.displayName : '연결 실패 · 랭킹 미등록';
+    if (!sdk) return;
+    online = setupOnline(sdk, platformOrigin, {
+      game: () => game,
+      begin: start,
+      halt: () => (halted = true),
+      draw: drawCells,
+    });
   });
 }
 
@@ -155,6 +182,7 @@ const KEYS: Record<string, Action> = {
   a: 'left', d: 'right', w: 'rotate', s: 'down', x: 'rotate', z: 'rotateBack',
 };
 window.addEventListener('keydown', (e) => {
+  if (online?.waiting) return; // 방 목록·대기실에서는 글자 입력·버튼에 맡긴다
   const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   if (key === 'p' || key === 'Escape') {
     e.preventDefault();
@@ -179,8 +207,8 @@ document.querySelectorAll<HTMLButtonElement>('.pad button').forEach((btn) => {
 // 탭을 벗어나면 자동 정지
 document.addEventListener('visibilitychange', () => document.hidden && setPaused(true));
 $('resume').addEventListener('click', () => setPaused(false));
-$('restart').addEventListener('click', start);
-$('retry').addEventListener('click', start);
+$('restart').addEventListener('click', () => start());
+$('retry').addEventListener('click', () => start());
 
 start();
 requestAnimationFrame(loop);

@@ -2,7 +2,7 @@
 export const W = 10;
 export const H = 20;
 
-/** 0은 빈칸, 1~7은 블록 종류(색). */
+/** 0은 빈칸, 1~7은 블록 종류(색), 8은 방해줄. */
 export type Board = number[][];
 export type Piece = { kind: number; m: number[][]; r: number; c: number };
 export type Game = {
@@ -14,7 +14,10 @@ export type Game = {
   score: number;
   lines: number;
   over: boolean;
+  /** 대전: 다음 블록이 붙을 때 올라올 방해줄. 줄마다 구멍 열. */
+  pending: number[];
 };
+export const GARBAGE = 8;
 
 // I O T S Z J L 순서. kind = 인덱스 + 1
 const SHAPES = [
@@ -26,6 +29,8 @@ const SHAPES = [
   [[1, 0, 0], [1, 1, 1], [0, 0, 0]],
   [[0, 0, 1], [1, 1, 1], [0, 0, 0]],
 ];
+/** 대전: 한 번에 지운 줄 수별로 상대에게 보내는 방해줄 수 (1줄은 0). */
+export const ATTACK = [0, 0, 1, 2, 4];
 /** 한 번에 지운 줄 수별 기본 점수. 레벨을 곱한다. */
 export const LINE_SCORE = [0, 100, 300, 500, 800];
 
@@ -84,7 +89,7 @@ function spawn(g: Game) {
 }
 
 export function newGame(rand: () => number = Math.random): Game {
-  const g = { board: emptyBoard(), bag: [], rand, score: 0, lines: 0, over: false } as unknown as Game;
+  const g = { board: emptyBoard(), bag: [], rand, score: 0, lines: 0, over: false, pending: [] } as unknown as Game;
   g.next = draw(g);
   spawn(g);
   return g;
@@ -126,8 +131,20 @@ function lock(g: Game): number {
   g.board = [...Array.from({ length: cleared }, () => Array(W).fill(0)), ...kept];
   g.score += LINE_SCORE[cleared] * levelOf(g.lines);
   g.lines += cleared;
-  spawn(g);
+  if (g.pending.length) {
+    addGarbage(g, g.pending);
+    g.pending = [];
+  }
+  if (!g.over) spawn(g);
   return cleared;
+}
+
+/** 아래에서 방해줄을 밀어 올린다. 꼭대기 위로 밀려난 블록이 있으면 끝. */
+export function addGarbage(g: Game, holes: number[]) {
+  const n = Math.min(holes.length, H);
+  if (g.board.slice(0, n).some((row) => row.some(Boolean))) g.over = true;
+  const rows = holes.slice(0, n).map((hole) => Array.from({ length: W }, (_, c) => (c === hole ? 0 : GARBAGE)));
+  g.board = [...g.board.slice(n), ...rows];
 }
 
 /** 한 칸 내린다. 못 내리면 붙인다. soft는 직접 내린 것이라 1점을 준다. */

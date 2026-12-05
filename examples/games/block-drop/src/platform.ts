@@ -12,7 +12,7 @@ const ALLOWED_PLATFORMS = new Set([
 ]);
 
 export const embedded = window.parent !== window;
-const platformOrigin = new URLSearchParams(location.search).get('platformOrigin') ?? '';
+export const platformOrigin = new URLSearchParams(location.search).get('platformOrigin') ?? '';
 
 let sdk: PlayHub | null = null;
 
