@@ -47,5 +47,10 @@ const InitModule: nkruntime.InitModule = function (_ctx, logger, nk, _initialize
     { gameId: 'mungtari', title: '멍타리 대전' }, true,
   )
   nk.leaderboardCreate('playhub-yacht', true, nkruntime.SortOrder.DESCENDING, nkruntime.Operator.BEST, null, {gameId:'yacht',title:'행운의 주사위'}, true);
-  logger.info('PlayHub leaderboards ready: playhub-yacht, playhub-test, playhub-snake, playhub-cosmic-merge, playhub-mungtari')
+  nk.leaderboardCreate(
+    'playhub-bath-dodge', false, nkruntime.SortOrder.DESCENDING,
+    nkruntime.Operator.BEST, null,
+    { gameId: 'bath-dodge', title: '목욕 싫어 멍!' }, true,
+  )
+  logger.info('PlayHub leaderboards ready: playhub-yacht, playhub-test, playhub-snake, playhub-cosmic-merge, playhub-mungtari, playhub-bath-dodge')
 }
