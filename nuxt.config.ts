@@ -12,6 +12,7 @@ export default defineNuxtConfig({
         mungtariGameUrl: 'https://mungtari.vercel.app',
         yachtGameUrl: '', // Set NUXT_PUBLIC_YACHT_GAME_URL after the game is deployed.
         bathDodgeGameUrl: 'https://bath-dodge.vercel.app',
+        blockDropGameUrl: '', // Set NUXT_PUBLIC_BLOCK_DROP_GAME_URL after the game is deployed.
       },
     },
   },
@@ -24,6 +25,7 @@ export default defineNuxtConfig({
       mungtariGameUrl: 'http://127.0.0.1:3320',
       yachtGameUrl: 'http://127.0.0.1:3321',
       bathDodgeGameUrl: 'http://127.0.0.1:3322',
+      blockDropGameUrl: 'http://127.0.0.1:3323',
       // Client connection key, never a console password or session signing key.
       nakamaServerKey: 'playhub-local-server-key',
     },

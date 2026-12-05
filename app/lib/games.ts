@@ -52,6 +52,16 @@ export const games = [{
   about: '호스, 비누, 샤워기, 드라이기가 차례로 강아지들을 씻기러 옵니다. 경고 표시를 보고 물줄기와 물방울을 피하고, 붙잡힌 팀원은 옆에 서서 구해 주세요. 4라운드 동안 더 많이 살아남은 팀이 이겨요.',
   rules: ['한 번 맞으면 목욕 당해서 쓰러져요.', '쓰러진 팀원 옆에 1.3초 서 있으면 살아나요.', '버틴 시간, 살려 준 횟수, 팀 승리로 점수가 매겨져요.'],
   urlKey: 'bathDodgeGameUrl', frameHeight: 820,
+}, {
+  id: 'block-drop', multiplayer: false, maxPlayers: 1, title: '블록 드롭', subtitle: '꽉 찬 줄은 사라져요.',
+  description: '떨어지는 블록을 돌리고 맞춰서 가로줄을 꽉 채워 지우세요.',
+  genre: '블록 퍼즐', tags: ['퍼즐', '싱글 플레이'],
+  controls: '←→ 이동 · ↑/X 회전 · ↓ 내리기 · Space 바로 내리기 · 화면 버튼',
+  controlsNote: 'P로 일시정지 · 탭을 벗어나면 자동 정지',
+  aboutTitle: '한 줄 한 줄, 빈틈없이.',
+  about: '일곱 가지 모양의 블록이 위에서 떨어집니다. 돌리고 옮겨서 가로줄을 빈틈없이 채우면 그 줄이 사라져요. 열 줄을 지울 때마다 레벨이 오르고 블록이 더 빨리 떨어집니다.',
+  rules: ['한 번에 1·2·3·4줄을 지우면 100·300·500·800점에 레벨을 곱해요.', '직접 내린 칸만큼 보너스 점수를 받아요. 바로 내리기는 칸당 2점.', '블록이 꼭대기까지 쌓이면 끝. 최고 점수가 랭킹에 남아요.'],
+  urlKey: 'blockDropGameUrl', frameHeight: 980,
 }] as const
 export type Game = (typeof games)[number]
 export function findGame(id: unknown): Game | undefined {

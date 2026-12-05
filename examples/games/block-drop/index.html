@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+  <title>블록 드롭</title>
+  <link rel="stylesheet" href="./src/style.css">
+</head>
+<body>
+  <main class="app">
+    <header class="top">
+      <div>
+        <h1>블록 드롭</h1>
+        <p class="sub">줄을 꽉 채워서 지워요</p>
+        <p id="player" class="player"></p>
+      </div>
+      <div class="scores">
+        <div class="box"><span>점수</span><b id="score">0</b></div>
+        <div class="box"><span>최고</span><b id="best">0</b></div>
+      </div>
+    </header>
+
+    <div class="play">
+      <div class="board-wrap">
+        <canvas id="board" class="board" width="300" height="600" aria-label="게임 보드"></canvas>
+        <div id="paused" class="over" hidden>
+          <p class="over-title">일시정지</p>
+          <button id="resume">계속하기</button>
+        </div>
+        <div id="over" class="over" hidden>
+          <p class="over-title">블록이 꼭대기까지 쌓였어요</p>
+          <p class="over-score">최종 점수 <b id="final">0</b></p>
+          <p id="submit-status" class="submit-status"></p>
+          <ol id="over-ranking" class="over-ranking" aria-label="블록 드롭 랭킹 TOP 5" hidden></ol>
+          <button id="retry">다시 하기</button>
+        </div>
+      </div>
+      <aside class="side">
+        <div class="box"><span>다음</span><canvas id="next" width="80" height="80"></canvas></div>
+        <div class="box"><span>레벨</span><b id="level">1</b></div>
+        <div class="box"><span>줄</span><b id="lines">0</b></div>
+      </aside>
+    </div>
+
+    <div class="pad" aria-label="화면 버튼">
+      <button data-key="left" aria-label="왼쪽">◀</button>
+      <button data-key="rotate" aria-label="회전">⟳</button>
+      <button data-key="right" aria-label="오른쪽">▶</button>
+      <button data-key="down" aria-label="한 칸 내리기">▼</button>
+      <button data-key="drop" aria-label="바닥까지 내리기">⤓</button>
+    </div>
+
+    <footer class="help">
+      <span>←→ 이동 · ↑/X 회전 · Z 반대 회전 · ↓ 내리기 · Space 바로 내리기 · P 일시정지</span>
+      <button id="restart" class="ghost">새 게임</button>
+    </footer>
+  </main>
+  <script type="module" src="./src/main.ts"></script>
+</body>
+</html>

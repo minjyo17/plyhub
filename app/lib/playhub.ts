@@ -56,6 +56,7 @@ const LEADERBOARDS: Record<string, string> = {
   mungtari: 'playhub-mungtari',
   yacht: 'playhub-yacht',
   'bath-dodge': 'playhub-bath-dodge',
+  'block-drop': 'playhub-block-drop',
 }
 export const MAX_SCORE = 1_000_000_000
 
