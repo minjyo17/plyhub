@@ -7,7 +7,7 @@
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1 --port 3322 --strictPort",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types scripts/check-sim.ts"
+    "test": "node --experimental-strip-types scripts/check-sim.ts && node --experimental-strip-types scripts/check-online.ts"
   },
   "devDependencies": {
     "typescript": "5.9.3",
