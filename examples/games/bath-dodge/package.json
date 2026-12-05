@@ -3,9 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite --host 127.0.0.1 --port 3321 --strictPort",
+    "dev": "vite --host 127.0.0.1 --port 3322 --strictPort",
     "build": "vite build",
-    "preview": "vite preview --host 127.0.0.1 --port 3321 --strictPort",
+    "preview": "vite preview --host 127.0.0.1 --port 3322 --strictPort",
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types scripts/check-sim.ts"
   },

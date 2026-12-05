@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { canInviteFromRoom } from '~/lib/invites'
 import type { FriendEntry, FriendState, FriendTarget } from '~/lib/friends'
 import { findGame } from '~/lib/games'
 import { FriendsError } from '~/lib/friends'
@@ -138,7 +139,7 @@ onBeforeUnmount(() => { revision++ })
               <div class="friend-name"><strong>{{ entry.displayName }}</strong><small>{{ tab === 0 ? friendStatus(entry.userId) : tab === 2 ? '친구 신청을 보냈어요' : '수락을 기다리고 있어요' }}</small></div>
               <div class="friend-actions">
                 <template v-if="tab === 0">
-                  <button v-if="currentRoom?.gameId === 'mungtari' && currentRoom.joinable && currentRoom.others.length === 0" :disabled="inviteBusy" @click="sendInvite(entry.userId)">게임 초대</button>
+                  <button v-if="canInviteFromRoom(currentRoom)" :disabled="inviteBusy" @click="sendInvite(entry.userId)">게임 초대</button>
                   <button v-if="availableRoom(entry.userId)" class="secondary" :disabled="inviteBusy" @click="joinFriend(availableRoom(entry.userId)!)">같이 하기</button>
                 </template>
                 <template v-if="tab === 2"><button :disabled="saving || loading" @click="act('add', entry.userId, '친구 신청을 수락했습니다.')">수락</button><button class="secondary" :disabled="saving || loading" @click="act('delete', entry.userId, '친구 신청을 거절했습니다.')">거절</button></template>

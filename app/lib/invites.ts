@@ -1,8 +1,14 @@
+import { findGame } from './games.ts'
 import type { Client, Session } from '@heroiclabs/nakama-js'
 export type InviteRoom = { gameId: string; code: string; matchId: string; hostId: string; hostName: string; sessionId: string; linkId?: string }
 export type GameInvitation = { id: string; from: string; fromName: string; room: InviteRoom; expiresAt: number }
 export type InviteInbox = { invites: GameInvitation[]; rooms: InviteRoom[] }
 export type ActiveGameRoom = { gameId: string; code: string; matchId: string; joinable: boolean; others: { userId: string; displayName: string }[] }
+export function canInviteFromRoom(room: ActiveGameRoom | null | undefined): boolean {
+  if (!room?.joinable) return false
+  const game = findGame(room.gameId)
+  return !!game?.multiplayer && room.others.length < game.maxPlayers - 1
+}
 export class InviteError extends Error {}
 export function createInvitesApi(client: Client, authenticated: <T>(fn: (session: Session) => Promise<T>) => Promise<T>) {
   async function request<T>(payload: Record<string, unknown>): Promise<T> {

@@ -18,6 +18,8 @@ const InitModule: nkruntime.InitModule = function (_ctx, logger, nk, _initialize
   _initializer.registerRtAfter('MatchCreate', afterPlayHubRoomCreate);
   _initializer.registerRtAfter('MatchJoin', afterPlayHubRoomJoin);
   _initializer.registerRpc('playhub_invites', rpcPlayHubInvites);
+  _initializer.registerRpc('playhub_yacht_room', rpcYachtRoom);
+  _initializer.registerMatch('playhub_yacht', {matchInit: yachtMatchInit, matchJoinAttempt: yachtMatchJoinAttempt, matchJoin: yachtMatchJoin, matchLeave: yachtMatchLeave, matchLoop: yachtMatchLoop, matchTerminate: yachtMatchTerminate, matchSignal: yachtMatchSignal});
   // Idempotent: an existing leaderboard and its scores are kept on restart.
   // Stage 3 will use this ID for the test game's score submission.
   nk.leaderboardCreate(
@@ -44,10 +46,11 @@ const InitModule: nkruntime.InitModule = function (_ctx, logger, nk, _initialize
     nkruntime.Operator.BEST, null,
     { gameId: 'mungtari', title: '멍타리 대전' }, true,
   )
+  nk.leaderboardCreate('playhub-yacht', true, nkruntime.SortOrder.DESCENDING, nkruntime.Operator.BEST, null, {gameId:'yacht',title:'행운의 주사위'}, true);
   nk.leaderboardCreate(
     'playhub-bath-dodge', false, nkruntime.SortOrder.DESCENDING,
     nkruntime.Operator.BEST, null,
     { gameId: 'bath-dodge', title: '목욕 싫어 멍!' }, true,
   )
-  logger.info('PlayHub leaderboards ready: playhub-test, playhub-snake, playhub-cosmic-merge, playhub-mungtari, playhub-bath-dodge')
+  logger.info('PlayHub leaderboards ready: playhub-yacht, playhub-test, playhub-snake, playhub-cosmic-merge, playhub-mungtari, playhub-bath-dodge')
 }

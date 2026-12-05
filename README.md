@@ -68,7 +68,7 @@ Node 22.22.3으로 `npm ci`, `npm run typecheck`, `npm run build`도 실행할 �
 | 스네이크 | https://plyhub-gh71.vercel.app | `NUXT_PUBLIC_SNAKE_GAME_URL` |
 | 코스믹 머지 | https://plyhub-hssa.vercel.app | `NUXT_PUBLIC_COSMIC_MERGE_GAME_URL` |
 | 멍타리 | https://mungtari.vercel.app | `NUXT_PUBLIC_MUNGTARI_GAME_URL` |
-| 목욕 싫어 멍! | https://bath-dodge.vercel.app (배포 전) | `NUXT_PUBLIC_BATH_DODGE_GAME_URL` |
+| 목욕 싫어 멍! | https://bath-dodge.vercel.app | `NUXT_PUBLIC_BATH_DODGE_GAME_URL` |
 
 Vercel에 위 환경변수가 설정되어 있으면 코드의 기본값보다 우선합니다. 기존 값이 로컬 주소라면 운영 주소로 바꾸거나 해당 환경변수를 제거한 뒤 포털을 재배포하세요.
 
@@ -201,6 +201,7 @@ npm run dev:all
 | Snake Garden (sdk-demo) | http://127.0.0.1:3318 |
 | 코스믹 머지 | http://127.0.0.1:3319 |
 | 멍타리 대전 | http://127.0.0.1:3320 |
+| 행운의 주사위 (단독 연습) | http://127.0.0.1:3321 |
 
 게임은 포털과 다른 출처여야 해서 포트가 각각 다릅니다. 포털 포트는 `PORTAL_PORT=3000 npm run dev:all`처럼 바꿀 수 있습니다 (게임의 허용 목록에는 3317·3000만 있습니다).
 
@@ -225,3 +226,14 @@ npm run dev
 상세 랭킹은 로그인 후 표시하고, 비로그인 상태에서는 로그인 안내를 제공합니다.
 로그아웃은 현재 세션에서 자동 복원을 멈추며 계정 식별자와 서버 기록은 지우지 않습니다.
 다시 로그인하면 같은 기록을 이어갑니다. 현재 등록된 게임은 Snake Garden 한 개입니다.
+
+
+### 행운의 주사위 기본 게임
+
+```bash
+cd examples/games/yacht
+npm ci
+npm run dev
+```
+
+[로컬 행운의 주사위](http://localhost:3321/)에서 혼자 플레이할 수 있습니다. 주사위 보관·3회 굴리기·13항목 점수표·결과·다시 하기를 지원합니다. 포털 등록·SDK·초대·서버 랭킹 연동을 구현했으며 운영 멀티플레이는 최신 Nakama 런타임 배포가 필요합니다. [규칙과 구현 범위](examples/games/yacht/README.md)를 참고하세요.
