@@ -12,7 +12,7 @@ export default defineNuxtConfig({
         mungtariGameUrl: 'https://mungtari.vercel.app',
         yachtGameUrl: '', // Set NUXT_PUBLIC_YACHT_GAME_URL after the game is deployed.
         bathDodgeGameUrl: 'https://bath-dodge.vercel.app',
-        blockDropGameUrl: '', // Set NUXT_PUBLIC_BLOCK_DROP_GAME_URL after the game is deployed.
+        blockDropGameUrl: 'https://block-drop-henna.vercel.app',
       },
     },
   },
