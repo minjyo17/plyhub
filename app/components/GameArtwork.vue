@@ -7,5 +7,6 @@ defineProps<{ gameId: string }>()
   <MungtariArtwork v-else-if="gameId === 'mungtari'" />
   <YachtArtwork v-else-if="gameId === 'yacht'" />
   <BathDodgeArtwork v-else-if="gameId === 'bath-dodge'" />
+  <BlockDropArtwork v-else-if="gameId === 'block-drop'" />
   <SnakeArtwork v-else />
 </template>
