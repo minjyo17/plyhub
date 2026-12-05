@@ -20,6 +20,37 @@
       </div>
     </header>
 
+    <section id="net" class="net" hidden>
+      <div id="net-list">
+        <h2>온라인 대전</h2>
+        <p class="net-sub">같은 블록 순서로 동시에 시작해요. 2줄 이상 지우면 상대에게 방해줄이 올라가요.</p>
+        <div class="create">
+          <input id="room-title" maxlength="40" aria-label="방 제목" placeholder="방 제목">
+          <select id="room-max" aria-label="정원">
+            <option value="2">1:1</option>
+            <option value="3">3명</option>
+            <option value="4">4명</option>
+          </select>
+          <button id="create" type="button">방 만들기</button>
+        </div>
+        <div class="net-row"><b>열린 방</b><button id="refresh" class="ghost" type="button">새로고침</button></div>
+        <ul id="rooms" class="rooms"></ul>
+      </div>
+      <div id="net-lobby" hidden>
+        <h2 id="lobby-title"></h2>
+        <p class="net-sub">방 코드 <b id="lobby-code"></b> <button id="copy-link" class="ghost" type="button">초대 링크 복사</button></p>
+        <ul id="lobby-players" class="rooms"></ul>
+        <div class="net-row">
+          <button id="ready" type="button">준비</button>
+          <button id="start" type="button" hidden>시작</button>
+        </div>
+      </div>
+      <p id="net-msg" class="net-msg" role="status"></p>
+      <button id="net-back" class="ghost" type="button">혼자 하기로 돌아가기</button>
+    </section>
+
+    <div id="opps" class="opps" hidden></div>
+
     <div class="play">
       <div class="board-wrap">
         <canvas id="board" class="board" width="300" height="600" aria-label="게임 보드"></canvas>
@@ -33,6 +64,12 @@
           <p id="submit-status" class="submit-status"></p>
           <ol id="over-ranking" class="over-ranking" aria-label="블록 드롭 랭킹 TOP 5" hidden></ol>
           <button id="retry">다시 하기</button>
+        </div>
+        <div id="result" class="over" hidden>
+          <p id="result-title" class="over-title"></p>
+          <p id="result-detail" class="over-score"></p>
+          <button id="again" hidden>같은 방에서 다시 하기</button>
+          <button id="exit" class="ghost">방 나가기</button>
         </div>
       </div>
       <aside class="side">
@@ -52,7 +89,10 @@
 
     <footer class="help">
       <span>←→ 이동 · ↑/X 회전 · Z 반대 회전 · ↓ 내리기 · Space 바로 내리기 · P 일시정지</span>
-      <button id="restart" class="ghost">새 게임</button>
+      <span class="help-buttons">
+        <button id="online" class="ghost" hidden>온라인 대전</button>
+        <button id="restart" class="ghost">새 게임</button>
+      </span>
     </footer>
   </main>
   <script type="module" src="./src/main.ts"></script>

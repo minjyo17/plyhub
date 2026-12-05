@@ -71,3 +71,39 @@ button.ghost { padding: 6px 12px; background: transparent; border: 1px solid rgb
 
 .help { display: flex; gap: 12px; justify-content: space-between; align-items: center; margin-top: 12px; font-size: 13px; color: #a9a4d9; }
 .help button { flex-shrink: 0; white-space: nowrap; }
+
+/* 온라인 대전 */
+.app[data-view='list'] .play, .app[data-view='list'] .pad, .app[data-view='list'] .help,
+.app[data-view='lobby'] .play, .app[data-view='lobby'] .pad, .app[data-view='lobby'] .help { display: none; }
+.app[data-view='match'] #restart, .app[data-view='match'] #online { display: none; }
+.help-buttons { display: flex; gap: 6px; }
+.net { padding: 16px; border-radius: 12px; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.1); }
+.net h2 { margin: 0 0 4px; font-size: 20px; overflow-wrap: anywhere; }
+.net-sub { margin: 0 0 12px; font-size: 13px; color: #a9a4d9; }
+.net-sub b { color: #fff; letter-spacing: 1px; }
+.net-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 12px 0 8px; }
+.net-msg { min-height: 1em; font-size: 13px; color: #ffb3bd; }
+.create { display: flex; gap: 6px; }
+.create input, .create select {
+  font: inherit; min-width: 0; padding: 8px 10px; border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.2); background: rgba(5, 4, 15, 0.6); color: #e8e6ff;
+}
+.create input { flex: 1; }
+.rooms { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.rooms li {
+  display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06); font-size: 14px;
+}
+.rooms li > span:first-child { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rooms li small { color: #a9a4d9; }
+.rooms li.empty { color: #a9a4d9; justify-content: center; }
+.rooms li button { padding: 6px 12px; }
+.tag { font-size: 11px; padding: 2px 6px; border-radius: 6px; background: rgba(139, 123, 255, 0.3); }
+.tag.ok { background: rgba(95, 224, 138, 0.3); }
+.opps { display: flex; gap: 8px; justify-content: center; margin-bottom: 10px; }
+.opps[hidden] { display: none; }
+.opp { text-align: center; font-size: 11px; color: #a9a4d9; width: 76px; }
+.opp canvas { display: block; width: 50px; height: 100px; margin: 0 auto 2px; border-radius: 4px; background: rgba(255, 255, 255, 0.06); }
+.opp span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.opp.out canvas { opacity: 0.35; }
+button:disabled { opacity: 0.45; cursor: default; }

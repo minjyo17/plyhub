@@ -53,14 +53,15 @@ export const games = [{
   rules: ['한 번 맞으면 목욕 당해서 쓰러져요.', '쓰러진 팀원 옆에 1.3초 서 있으면 살아나요.', '버틴 시간, 살려 준 횟수, 팀 승리로 점수가 매겨져요.'],
   urlKey: 'bathDodgeGameUrl', frameHeight: 820,
 }, {
-  id: 'block-drop', multiplayer: false, maxPlayers: 1, title: '블록 드롭', subtitle: '꽉 찬 줄은 사라져요.',
-  description: '떨어지는 블록을 돌리고 맞춰서 가로줄을 꽉 채워 지우세요.',
-  genre: '블록 퍼즐', tags: ['퍼즐', '싱글 플레이'],
+  // 혼자(랭킹) 또는 온라인 대전 2~4명 (로비 SDK). 대전 점수는 랭킹에 안 올린다.
+  id: 'block-drop', multiplayer: true, maxPlayers: 4, title: '블록 드롭', subtitle: '꽉 찬 줄은 사라져요.',
+  description: '떨어지는 블록을 돌리고 맞춰서 가로줄을 꽉 채워 지우세요. 친구와 방해줄 대전도 할 수 있어요.',
+  genre: '블록 퍼즐', tags: ['퍼즐', '싱글 플레이', '친구 대전'],
   controls: '←→ 이동 · ↑/X 회전 · ↓ 내리기 · Space 바로 내리기 · 화면 버튼',
   controlsNote: 'P로 일시정지 · 탭을 벗어나면 자동 정지',
   aboutTitle: '한 줄 한 줄, 빈틈없이.',
   about: '일곱 가지 모양의 블록이 위에서 떨어집니다. 돌리고 옮겨서 가로줄을 빈틈없이 채우면 그 줄이 사라져요. 열 줄을 지울 때마다 레벨이 오르고 블록이 더 빨리 떨어집니다.',
-  rules: ['한 번에 1·2·3·4줄을 지우면 100·300·500·800점에 레벨을 곱해요.', '직접 내린 칸만큼 보너스 점수를 받아요. 바로 내리기는 칸당 2점.', '블록이 꼭대기까지 쌓이면 끝. 최고 점수가 랭킹에 남아요.'],
+  rules: ['한 번에 1·2·3·4줄을 지우면 100·300·500·800점에 레벨을 곱해요.', '직접 내린 칸만큼 보너스 점수를 받아요. 바로 내리기는 칸당 2점.', '블록이 꼭대기까지 쌓이면 끝. 최고 점수가 랭킹에 남아요.', '온라인 대전: 2줄 이상 지우면 상대에게 방해줄을 보내요. 끝까지 남는 사람이 이겨요.'],
   urlKey: 'blockDropGameUrl', frameHeight: 980,
 }] as const
 export type Game = (typeof games)[number]
