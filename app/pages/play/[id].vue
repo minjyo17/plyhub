@@ -119,6 +119,9 @@ async function launch() {
         if (inviteFriends && room?.joinable && !openedFriends) { openedFriends = true; socialTab.value = 'friends' }
       },
       joinChat: (id, key, handlers) => sdk.joinChat(id, key, handlers),
+      // 로비는 코드·ID로 서버에서 방을 찾으므로 초대 링크 토큰 처리가 따로 필요 없다(게임이 ?room=코드로 joinByCode).
+      listLobbies: id => sdk.listLobbies(id),
+      joinLobby: (id, target, handlers) => sdk.joinLobby(id, target, handlers),
       onConnect: () => { connected.value = true; connectionError.value = ''; clearTimeout(connectTimer) },
       onSaved: score => { savedMessage.value = `최근 저장: ${score}점 · 최고 기록에 반영했어요.`; refreshKey.value++ },
     })

@@ -10,6 +10,8 @@ runtime:
   http_key: playhub-local-runtime-key
 socket:
   server_key: playhub-local-server-key
+  # Default 4096 bytes closes the socket on a 4,096-character room/lobby message (base64 + envelope).
+  max_message_size_bytes: 32768
 session:
   token_expiry_sec: 7200
   encryption_key: playhub-local-session-encryption-key

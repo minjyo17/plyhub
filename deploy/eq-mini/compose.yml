@@ -45,6 +45,7 @@ services:
             - nakama:$$POSTGRES_PASSWORD@postgres:5432/nakama
         socket:
           server_key: $$NAKAMA_SERVER_KEY
+          max_message_size_bytes: 32768
         session:
           encryption_key: $$NAKAMA_SESSION_KEY
           refresh_encryption_key: $$NAKAMA_REFRESH_KEY

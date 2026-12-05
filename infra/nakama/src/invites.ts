@@ -23,6 +23,12 @@ function friendRoom(nk: nkruntime.Nakama, userId: string): PlayHubInviteRoom | n
       return actual && actual.joinable && actual.matchId===room.matchId && actual.linkId===room.linkId ? actual : null;
     } catch (_) {return null;}
   }
+  // Lobby matches (lobby.ts) publish host, seats and start in their label. Relay match IDs end with '.'.
+  if (!/\.$/.test(room.matchId)) {
+    var match = nk.matchGet(room.matchId), label: {code?: string; hostId?: string; open?: boolean} | null = null;
+    try { label = match ? JSON.parse(match.label) : null; } catch (_) { return null; }
+    return label && label.code === room.code && label.hostId === userId && label.open === true ? room : null;
+  }
   var members = inviteMembers(nk, room.matchId);
   // The original host socket must still exist. An old code reused later is a different room lifetime.
   if (!members.some(function (p) { return p.userId === userId && p.sessionId === room.sessionId; })) return null;
@@ -92,7 +98,7 @@ var rpcPlayHubInvites: nkruntime.RpcFunction = function (ctx, _logger, nk, paylo
     var own = nk.storageRead([{ collection: PLAYHUB_ROOM_COLLECTION, key: 'host', userId: me }]);
     if (!own.length || own[0].value.matchId !== data.matchId) inviteFail('방장만 방 상태를 변경할 수 있어요.', 7);
     var ownRoom = own[0].value as PlayHubInviteRoom;
-    if(ownRoom.gameId==='yacht') inviteFail('이 게임의 입장 가능 상태는 서버가 관리합니다.',7);
+    if(!/\.$/.test(ownRoom.matchId)) inviteFail('이 게임의 입장 가능 상태는 서버가 관리합니다.',7);
     if (!inviteMembers(nk, ownRoom.matchId).some(function (p) { return p.userId === me && p.sessionId === ownRoom.sessionId; })) inviteFail('종료된 방입니다.');
     ownRoom.joinable = data.joinable;
     nk.storageWrite([{ collection: PLAYHUB_ROOM_COLLECTION, key: 'host', userId: me, value: ownRoom, permissionRead: 0, permissionWrite: 0, version: own[0].version }]);

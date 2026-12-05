@@ -1,11 +1,13 @@
 import type { ActiveGameRoom } from './invites'
 import type { ChatHandle, ChatHandlers, GuestUser, Ranking, RoomHandle, RoomHandlers } from './playhub'
+import { LobbyError, type LobbyHandle, type LobbyHandlers, type LobbyState, type LobbySummary, type LobbyTarget } from './lobby.ts'
 
 const channel = 'playhub.sdk.v1'
-const methods = ['connect', 'submitScore', 'getTop', 'joinRoom', 'roomSend', 'leaveRoom', 'roomSetJoinable', 'roomGetInviteLink', 'chatJoin', 'chatSend', 'chatLeave']
+const methods = ['connect', 'submitScore', 'getTop', 'joinRoom', 'roomSend', 'leaveRoom', 'roomSetJoinable', 'roomGetInviteLink', 'chatJoin', 'chatSend', 'chatLeave', 'lobbyList', 'lobbyCreate', 'lobbyJoin', 'lobbyReady', 'lobbyTeam', 'lobbyStart', 'lobbyReopen', 'lobbySend', 'lobbyLeave']
 // playhub.ts의 ROOM_CODE·MAX_ROOM_MESSAGE와 같은 값. 테스트가 이 파일만 불러오도록 값은 따로 둔다.
 const ROOM_CODE = /^[A-Z0-9]{4,12}$/
 const MAX_ROOM_MESSAGE = 4096
+const LOBBY_CODE = /^[A-Z0-9]{6}$/
 // playhub.ts의 CHAT_KEY·MAX_CHAT_TEXT와 같은 값.
 const CHAT_KEY = /^[A-Za-z0-9._-]{1,40}$/
 const MAX_CHAT_TEXT = 200
@@ -29,6 +31,9 @@ type BridgeOptions = {
   joinRoom?: (gameId: string, code: string, handlers: RoomHandlers, options?: {create?: boolean}) => Promise<RoomHandle>
   // 채팅. 없으면 게임의 채팅 요청은 UNSUPPORTED로 거절한다.
   joinChat?: (gameId: string, key: string, handlers: ChatHandlers) => Promise<ChatHandle>
+  // 로비. 없으면 게임의 로비 요청은 UNSUPPORTED로 거절한다.
+  listLobbies?: (gameId: string) => Promise<LobbySummary[]>
+  joinLobby?: (gameId: string, target: LobbyTarget, handlers: LobbyHandlers) => Promise<LobbyHandle>
   getRoomInviteLink?: (matchId: string) => Promise<string>
   setRoomJoinable?: (matchId: string, joinable: boolean) => Promise<unknown>
   onRoomChange?: (room: ActiveGameRoom | null) => void
@@ -63,6 +68,9 @@ export function createGameBridge(options: BridgeOptions) {
   let chat: ChatHandle | null = null
   let chatTicket: object | null = null
   let chatSent: number[] = []
+  // 로비도 게임 하나당 하나. 실시간 방(joinRoom)과 같이 열지 않는다(포털의 "참여 중인 방"이 하나라서).
+  let lobby: LobbyHandle | null = null
+  let lobbyTicket: object | null = null
   const now = options.now ?? (() => Date.now())
 
   function closeRoom() {
@@ -70,6 +78,13 @@ export function createGameBridge(options: BridgeOptions) {
     room = null; roomTicket = null; roomJoinable = false
     reportRoom = () => {}
     options.onRoomChange?.(null)
+    void current?.leave().catch(() => {})
+  }
+
+  function closeLobby() {
+    const current = lobby, wasOpen = lobbyTicket !== null
+    lobby = null; lobbyTicket = null
+    if (wasOpen) options.onRoomChange?.(null)
     void current?.leave().catch(() => {})
   }
 
@@ -87,6 +102,7 @@ export function createGameBridge(options: BridgeOptions) {
   async function openRoom(client: string, code: string, create = false): Promise<Reply> {
     if (!options.joinRoom) return failure('UNSUPPORTED', '이 플랫폼은 실시간 방을 지원하지 않습니다.')
     closeRoom()
+    closeLobby()
     const ticket = {}
     roomTicket = ticket
     const live = () => roomTicket === ticket && client === activeClient && !disposed
@@ -135,6 +151,36 @@ export function createGameBridge(options: BridgeOptions) {
     return { ok: true, result: { code, others: handle.others } }
   }
 
+  async function openLobby(client: string, target: LobbyTarget): Promise<Reply> {
+    if (!options.joinLobby) return failure('UNSUPPORTED', '이 플랫폼은 로비를 지원하지 않습니다.')
+    closeLobby()
+    closeRoom()
+    const ticket = {}
+    lobbyTicket = ticket
+    const live = () => lobbyTicket === ticket && client === activeClient && !disposed
+    const report = (s: LobbyState) => {
+      if (!live()) return
+      const me = options.user.userId
+      options.onRoomChange?.({ gameId: options.gameId, code: s.code, matchId: s.id, max: s.max, joinable: s.host === me && !s.started && s.players.length < s.max,
+        others: s.players.filter(p => p.userId !== me).map(p => ({ userId: p.userId, displayName: p.displayName })) })
+    }
+    const handle = await options.joinLobby(options.gameId, target, {
+      onState: s => { if (live()) { report(s); emit(client, 'lobbyState', s) } },
+      onStart: info => { if (live()) emit(client, 'lobbyStart', info) },
+      onData: (data, from) => { if (live()) emit(client, 'lobbyData', { data, from }) },
+      onClose: () => {
+        if (!live()) return
+        lobby = null; lobbyTicket = null
+        options.onRoomChange?.(null)
+        emit(client, 'lobbyClosed', {})
+      },
+    })
+    if (!live()) { void handle.leave().catch(() => {}); return failure('DISCONNECTED', '방 연결이 취소되었습니다.') }
+    lobby = handle
+    report(handle.state)
+    return { ok: true, result: { state: handle.state } }
+  }
+
   async function openChat(client: string, key: string): Promise<Reply> {
     if (!options.joinChat) return failure('UNSUPPORTED', '이 플랫폼은 채팅을 지원하지 않습니다.')
     closeChat()
@@ -164,6 +210,7 @@ export function createGameBridge(options: BridgeOptions) {
       activeClient = data.clientId
       cache.clear()
       closeRoom()
+      closeLobby()
       closeChat()
     }
     if (data.clientId !== activeClient) return
@@ -171,8 +218,8 @@ export function createGameBridge(options: BridgeOptions) {
     const payload = data.payload
     if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return
     if ((data.method === 'submitScore' && typeof payload.score !== 'number') || (data.method === 'getTop' && typeof payload.limit !== 'number') || (data.method === 'joinRoom' && typeof payload.code !== 'string') || (data.method === 'chatJoin' && typeof payload.key !== 'string') || (data.method === 'chatSend' && typeof payload.text !== 'string')) return
-    const roomText = data.method === 'roomSend' ? encodeRoomData(payload.data) : null
-    const fingerprint = JSON.stringify([data.method, data.method === 'submitScore' ? payload.score : data.method === 'getTop' ? payload.limit : data.method === 'joinRoom' ? [payload.code, payload.create] : data.method === 'chatJoin' ? payload.key : data.method === 'chatSend' ? payload.text : data.method === 'roomSetJoinable' ? payload.joinable : roomText])
+    const roomText = data.method === 'roomSend' || data.method === 'lobbySend' ? encodeRoomData(payload.data) : null
+    const fingerprint = JSON.stringify([data.method, data.method === 'lobbySend' ? roomText : data.method.startsWith('lobby') ? payload : data.method === 'submitScore' ? payload.score : data.method === 'getTop' ? payload.limit : data.method === 'joinRoom' ? [payload.code, payload.create] : data.method === 'chatJoin' ? payload.key : data.method === 'chatSend' ? payload.text : data.method === 'roomSetJoinable' ? payload.joinable : roomText])
     function send(reply: Reply) {
       if (!disposed && client === activeClient && options.frame() === target) target!.postMessage({ channel, type: 'response', clientId: client, id: data.id, ...reply }, options.gameOrigin)
     }
@@ -237,6 +284,47 @@ export function createGameBridge(options: BridgeOptions) {
           closeRoom()
           return { ok: true, result: { left: true } }
         }
+        if (data.method === 'lobbyList') {
+          if (!options.listLobbies) return failure('UNSUPPORTED', '이 플랫폼은 로비를 지원하지 않습니다.')
+          return { ok: true, result: { rooms: await options.listLobbies(options.gameId) } }
+        }
+        if (data.method === 'lobbyCreate') {
+          const { title, max, teams, teamsMustBeFilled } = payload
+          const name = typeof title === 'string' ? cleanChat(title) : null
+          if (name === null || name.length > 40) return invalid('방 제목은 공백을 뺀 1~40자입니다.')
+          if (!Number.isInteger(max) || max < 2 || max > 8) return invalid('정원은 2~8명입니다.')
+          if (teams !== 0 && (!Number.isInteger(teams) || teams < 2 || teams > 4 || teams > max)) return invalid('팀 수는 0(팀 없음) 또는 2~4이고 정원보다 많을 수 없습니다.')
+          if (teamsMustBeFilled !== undefined && typeof teamsMustBeFilled !== 'boolean') return invalid('teamsMustBeFilled는 boolean이어야 합니다.')
+          return await openLobby(client!, { create: { title: name, max, teams, teamsMustBeFilled: teamsMustBeFilled !== false } })
+        }
+        if (data.method === 'lobbyJoin') {
+          if (typeof payload.code === 'string') {
+            if (!LOBBY_CODE.test(payload.code)) return invalid('방 코드는 영문 대문자·숫자 6자입니다.')
+            return await openLobby(client!, { code: payload.code })
+          }
+          if (typeof payload.id !== 'string' || !payload.id || payload.id.length > 128) return invalid('방 ID를 확인해 주세요.')
+          return await openLobby(client!, { id: payload.id })
+        }
+        if (data.method === 'lobbyLeave') {
+          closeLobby()
+          return { ok: true, result: { left: true } }
+        }
+        if (data.method.startsWith('lobby')) {
+          if (!lobby) return failure('NO_ROOM', '참여 중인 방이 없습니다.')
+          if (data.method === 'lobbyReady') {
+            if (typeof payload.ready !== 'boolean') return invalid('준비 여부는 boolean이어야 합니다.')
+            await lobby.setReady(payload.ready)
+          } else if (data.method === 'lobbyTeam') {
+            if (!Number.isInteger(payload.team) || payload.team < 0 || payload.team >= lobby.state.teams) return invalid('팀 번호를 확인해 주세요.')
+            await lobby.setTeam(payload.team)
+          } else if (data.method === 'lobbyStart') await lobby.start()
+          else if (data.method === 'lobbyReopen') await lobby.reopen()
+          else {
+            if (roomText === null) return invalid(`방 메시지는 ${MAX_ROOM_MESSAGE}자 이하의 JSON 객체여야 합니다.`)
+            await lobby.send(JSON.parse(roomText))
+          }
+          return { ok: true, result: { sent: true } }
+        }
         if (data.method === 'chatJoin') {
           if (!CHAT_KEY.test(payload.key)) return invalid('채팅 키는 영문·숫자·._- 1~40자입니다.')
           return await openChat(client!, payload.key)
@@ -258,7 +346,8 @@ export function createGameBridge(options: BridgeOptions) {
         }
         if (!Number.isInteger(payload.limit) || payload.limit < 1 || payload.limit > 100) return invalid('랭킹 개수가 올바르지 않습니다.')
         return { ok: true, result: await options.getTop(options.gameId, payload.limit) }
-      } catch {
+      } catch (error) {
+        if (error instanceof LobbyError) return failure(error.code, error.message)
         // Do not send internal SDK exceptions, server details, or tokens to games.
         return { ok: false, error: { code: 'BACKEND_UNAVAILABLE', message: '서버 응답을 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.' } }
       }
@@ -273,6 +362,7 @@ export function createGameBridge(options: BridgeOptions) {
   return () => {
     disposed = true; activeClient = null; cache.clear()
     closeRoom()
+    closeLobby()
     closeChat()
     options.host.removeEventListener('message', receive)
   }
