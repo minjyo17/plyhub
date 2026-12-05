@@ -17,6 +17,7 @@
     "src/friends.ts",
     "src/invites.ts",
     "src/yacht.ts",
+    "src/lobby.ts",
     "src/main.ts"
   ]
 }

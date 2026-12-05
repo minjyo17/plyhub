@@ -19,6 +19,8 @@ const InitModule: nkruntime.InitModule = function (_ctx, logger, nk, _initialize
   _initializer.registerRtAfter('MatchJoin', afterPlayHubRoomJoin);
   _initializer.registerRpc('playhub_invites', rpcPlayHubInvites);
   _initializer.registerRpc('playhub_yacht_room', rpcYachtRoom);
+  _initializer.registerRpc('playhub_lobby', rpcLobby);
+  _initializer.registerMatch('playhub_lobby', {matchInit: lobbyMatchInit, matchJoinAttempt: lobbyMatchJoinAttempt, matchJoin: lobbyMatchJoin, matchLeave: lobbyMatchLeave, matchLoop: lobbyMatchLoop, matchTerminate: lobbyMatchTerminate, matchSignal: lobbyMatchSignal});
   _initializer.registerMatch('playhub_yacht', {matchInit: yachtMatchInit, matchJoinAttempt: yachtMatchJoinAttempt, matchJoin: yachtMatchJoin, matchLeave: yachtMatchLeave, matchLoop: yachtMatchLoop, matchTerminate: yachtMatchTerminate, matchSignal: yachtMatchSignal});
   // Idempotent: an existing leaderboard and its scores are kept on restart.
   // Stage 3 will use this ID for the test game's score submission.
