@@ -12,9 +12,11 @@
       <canvas id="game" aria-label="멍타리 대전 게임 화면"></canvas>
 
       <div id="menu" class="overlay">
-        <div class="card">
+        <div class="card menu-card">
           <h1>멍타리 대전</h1>
           <p class="lead">울타리 너머 옆집 보리에게 뼈다귀를 던져요.<br>바람을 읽고 힘을 조절해서 먼저 HP를 0으로 만들면 이겨요.</p>
+          <div class="menu-cols">
+          <section class="menu-col">
           <ul class="how">
             <li><b>조준</b> 마우스를 움직여요 (휴대폰은 누른 채 끌기)</li>
             <li><b>던지기</b> 꾸욱 누르면 힘이 차고, 떼면 날아가요</li>
@@ -27,8 +29,10 @@
             <button data-level="normal" class="primary">보통</button>
             <button data-level="hard">어려움</button>
           </div>
-          <div class="online">
+          </section>
+          <section class="menu-col online">
             <p class="pick">친구와 1:1 대전</p>
+            <input id="room-title" class="room-title" maxlength="20" placeholder="방 이름 (비우면 '내 이름의 방')" autocomplete="off" spellcheck="false" aria-label="방 이름">
             <div class="online-row">
               <button id="room-create" type="button" class="primary">방 만들기</button>
               <!-- 포털 iframe은 sandbox(allow-forms 없음)라 form 제출이 막힌다. 클릭·Enter로 처리한다 -->
@@ -38,14 +42,16 @@
               </div>
             </div>
             <p id="online-note" class="online-note" role="status"></p>
-            <p class="room-head">열린 방 <button id="room-refresh" type="button" class="small">새로고침</button></p>
+            <p class="room-head">열린 방 <span class="room-cols">방 이름 · 게임 · 인원</span> <button id="room-refresh" type="button" class="small">새로고침</button></p>
             <ul id="room-list" class="room-list"></ul>
+          </section>
           </div>
         </div>
       </div>
 
       <div id="lobby" class="overlay" hidden>
         <div class="card lobby-card">
+          <p id="lobby-room" class="lobby-room"></p>
           <p id="lobby-title" class="pick"></p>
           <div id="lobby-code-row" class="code-row">
             <span id="lobby-code" class="code"></span>

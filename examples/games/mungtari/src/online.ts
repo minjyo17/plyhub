@@ -86,6 +86,12 @@ export function parseMsg(data: unknown): Msg | null {
 }
 
 /** 보여 줄 이름: 게스트 기본 이름(guest_7bfe306c…)은 "게스트 7bfe"로 줄인다 (포털 채팅과 같은 규칙) */
+/** 방 이름: 적은 이름(공백 정리, 20자까지). 비우면 "내 이름의 방" */
+export function roomTitle(typed: string, myName: string): string {
+  const t = Array.from(typed.replace(/\s+/g, ' ').trim()).slice(0, 20).join('');
+  return t || Array.from(`${niceName(myName)}의 방`).slice(0, 40).join('');
+}
+
 export function niceName(name: string): string {
   const guest = /^guest_([0-9a-f]{4})[0-9a-f]*$/i.exec(name.trim())?.[1];
   return guest ? `게스트 ${guest.toLowerCase()}` : name.trim() || '친구';
