@@ -127,8 +127,16 @@ var lobbyMatchLeave: nkruntime.MatchLeaveFunction<LobbyState> = function(_ctx, _
     s.linkId = nk.uuidv4().replace(/-/g, '');
   }
   if (s.players.length) lobbySync(nk, d, s);
+  else lobbyHide(d, s);
   return { state: s };
 };
+
+// Last person left: the match lives on for LOBBY_EMPTY_TICKS so the code still works, but an empty room
+// must leave the room list and stop passing invite checks right away (the old label still said 1 player, open).
+function lobbyHide(d: nkruntime.MatchDispatcher, s: LobbyState) {
+  var label = JSON.stringify({ gameId: s.gameId, code: s.code, title: s.title, host: '', hostId: '', players: 0, max: s.max, teams: s.teams, open: false });
+  if (label !== s.label) { s.label = label; d.matchLabelUpdate(label); }
+}
 
 var lobbyMatchLoop: nkruntime.MatchLoopFunction<LobbyState> = function(_ctx, _logger, nk, d, tick, s, messages) {
   if (!s.players.length) { if (++s.emptyTicks > LOBBY_EMPTY_TICKS) return null; return { state: s }; }
