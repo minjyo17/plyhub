@@ -1,6 +1,6 @@
 :root { color:#242c25; background:#f7f8f2; }
 .page { min-height:100vh; }
-.hub-header { max-width:1240px; border-bottom:1px solid #e1e5d9; padding:24px 40px; min-height:94px; gap:42px; }
+.hub-header { width:100%; max-width:none; border-bottom:1px solid #e1e5d9; padding:24px 40px; min-height:94px; gap:42px; }
 .hub-header .brand { font-size:29px; letter-spacing:-1.6px; font-weight:850; gap:10px; }
 .hub-header .brand-mark { position:relative; width:35px; height:37px; background:#d4ef89; color:#233b27; border-radius:10px; font-size:26px; transform:rotate(-7deg); }
 .hub-header .brand-mark span { position:absolute; font-size:14px; right:-6px; top:-7px; background:#273d2b; color:#d4ef89; width:19px; height:19px; border-radius:6px; text-align:center; }
