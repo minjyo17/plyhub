@@ -7,7 +7,7 @@
 // - 쓰러진 강아지 살리기: 쓰러진 강아지를 맡은 화면이 정해서 알린다 (옆에 온 친구 위치는 받은 위치로 본다).
 // - 승패: 방장 화면이 정해서 알린다.
 import { BREEDS, BREED_NAME, finishGame, knockOut, reviveDog, type Breed, type Game, type Team } from './sim.ts';
-import type { LobbyState, Sender, StartInfo } from './lobby.ts';
+import { niceName, type LobbyState, type Sender, type StartInfo } from './lobby.ts';
 
 /** 위치를 1초에 몇 번 보내나 (한 사람당). 로비 SDK tick rate 20보다 작게. */
 export const SEND_HZ = 15;
@@ -16,7 +16,7 @@ export const teamOf = (n: number | null): Team => (n === 1 ? 'blue' : 'red');
 export const teamNo = (t: Team) => (t === 'blue' ? 1 : 0);
 
 /** 강아지 머리 위에 쓸 이름: 앞 8글자 */
-export const shortName = (name: string) => Array.from(name.trim() || '친구').slice(0, 8).join('');
+export const shortName = (name: string) => Array.from(niceName(name)).slice(0, 8).join('');
 
 export type NetMsg =
   | { k: 'p'; t: number; d: [id: string, x: number, y: number, face: 1 | -1, flags: number][] } // 위치 (flags: 1 움직임, 2 대시)

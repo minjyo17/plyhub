@@ -1,14 +1,12 @@
-// 친구 대전(초대코드 1:1)에서 주고받는 메시지. 화면 코드 없이 규칙만 둔다.
-// 방장(방을 만든 쪽)이 강아지를 고르고, 참여한 쪽은 남은 강아지가 된다. 이름은 각자 정한다.
-// 판정은 방장만 한다: 방장이 applyAction으로 계산한 결과(result)를 보내면 게스트는 그대로 따른다.
+// 친구 대전(로비 SDK 1:1)에서 주고받는 메시지. 화면 코드 없이 규칙만 둔다.
+// 강아지는 대기실 팀으로 정한다 (팀 0 콩이, 팀 1 보리). 이름은 각자 정해서 시작할 때 보낸다.
+// 판정은 시작할 때 방장이었던 쪽만 한다: 방장이 applyAction으로 계산한 결과(result)를 보내면 게스트는 그대로 따른다.
 import { filterProfanity } from '@playhub/game-sdk';
 import { ITEM_IDS, RULES, type Action, type ItemId, type MatchState, type Side } from './sim.ts';
 
 export type Names = Record<Side, string>;
 export type Msg =
-  | { t: 'lobby'; side: Side; name: string } // 방장 → 게스트: 방장이 고른 강아지와 이름 (대기실)
-  | { t: 'hello'; name: string } // 게스트 → 방장: 내 이름 (대기실)
-  | { t: 'start'; seed: number; guest: string; hostSide: Side; names: Names } // 방장 → 게스트: 새 판 시작. guest는 함께할 사람의 userId
+  | { t: 'name'; name: string } // 서로: 판이 시작되면 내가 정한 강아지 이름
   | { t: 'aim'; angle: number; power: number; item: ItemId | null } // 조준 중계 (보여주기용)
   | { t: 'throw'; turn: number; action: Action } // 게스트 → 방장: 내 수
   | { t: 'result'; turn: number; action: Action; state: MatchState } // 방장 → 게스트: 판정 결과
@@ -18,14 +16,8 @@ export type Msg =
 export const EMOTES = ['👍', '👎', '😂', '😜', '🤪', '😡', '😭', '🔥'] as const;
 export type Emote = (typeof EMOTES)[number];
 
-// 헷갈리는 글자(0·O, 1·I·L)는 뺀다.
-const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+// 방 코드는 서버(로비 SDK)가 만든다: 영문 대문자·숫자 6자리
 export const CODE_LENGTH = 6;
-
-export function makeCode(): string {
-  const bytes = crypto.getRandomValues(new Uint32Array(CODE_LENGTH));
-  return Array.from(bytes, (n) => ALPHABET[n % ALPHABET.length]).join('');
-}
 
 export function normalizeCode(raw: string): string {
   return raw.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, CODE_LENGTH);
@@ -78,14 +70,8 @@ function isState(v: unknown): v is MatchState {
 export function parseMsg(data: unknown): Msg | null {
   if (!isObj(data)) return null;
   switch (data.t) {
-    case 'lobby':
-      return isSide(data.side) && isName(data.name) ? (data as Msg) : null;
-    case 'hello':
+    case 'name':
       return isName(data.name) ? (data as Msg) : null;
-    case 'start':
-      return isInt(data.seed, 0, 0xffffffff) && typeof data.guest === 'string' && isSide(data.hostSide) &&
-        isObj(data.names) && isName(data.names.left) && isName(data.names.right) && !!data.names.left && !!data.names.right
-        ? (data as Msg) : null;
     case 'aim':
       return isNum(data.angle, 0, 90) && isNum(data.power, 0, 1) && isItemOrNull(data.item) ? (data as Msg) : null;
     case 'throw':
@@ -97,4 +83,26 @@ export function parseMsg(data: unknown): Msg | null {
     default:
       return null;
   }
+}
+
+/** 보여 줄 이름: 게스트 기본 이름(guest_7bfe306c…)은 "게스트 7bfe"로 줄인다 (포털 채팅과 같은 규칙) */
+export function niceName(name: string): string {
+  const guest = /^guest_([0-9a-f]{4})[0-9a-f]*$/i.exec(name.trim())?.[1];
+  return guest ? `게스트 ${guest.toLowerCase()}` : name.trim() || '친구';
+}
+
+const LOBBY_ERRORS: Record<string, string> = {
+  NO_ROOM: '그 코드의 방을 찾지 못했어요.',
+  ROOM_FULL: '방이 꽉 찼어요.',
+  ROOM_STARTED: '이미 시작한 방이에요.',
+  NOT_HOST: '방장만 할 수 있어요.',
+  NOT_READY: '아직 시작할 수 없어요.',
+  RATE_LIMITED: '조금 뒤에 다시 해 주세요.',
+  BUSY: '이미 다른 방에 들어가 있어요.',
+  TIMEOUT: '응답이 늦어요. 연결을 확인해 주세요.',
+};
+/** 로비 SDK 오류(code)를 화면 문구로 */
+export function lobbyErrorText(e: unknown): string {
+  const code = (e as { code?: string } | null)?.code;
+  return (code && LOBBY_ERRORS[code]) || '연결을 확인해 주세요.';
 }

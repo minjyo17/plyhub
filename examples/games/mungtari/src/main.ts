@@ -4,9 +4,9 @@ import {
   type Action, type BoneResult, type ItemId, type MatchState, type Pt, type Side,
 } from './sim.ts';
 import { planBotShot, type Difficulty } from './bot.ts';
-import { connection, embedded, inviteCode, createInviteRoom, reportHeight, saveScore } from './platform.ts';
-import { safeName, makeCode, normalizeCode, parseMsg, CODE_LENGTH, EMOTES, type Emote, type Msg } from './online.ts';
-import type { Chat, ChatMessage, Player, Room } from '@playhub/game-sdk';
+import { connection, embedded, inviteCode, inviteLink, createInviteRoom, reportHeight, saveScore } from './platform.ts';
+import { safeName, niceName, lobbyErrorText, normalizeCode, parseMsg, CODE_LENGTH, EMOTES, type Emote, type Msg } from './online.ts';
+import type { Chat, ChatMessage, Lobby, LobbyState, Player } from '@playhub/game-sdk';
 import { img, imageUrl, isSoundOn, play, preloadImages, setSoundOn, startBgm } from './assets.ts';
 import { INK, drawBackground, drawBone, drawBubble, drawDog, drawEmoteBubble, drawFence, drawItemIcon, drawPaw } from './draw.ts';
 
@@ -54,7 +54,7 @@ interface BotPlan { action: Extract<Action, { kind: 'throw' }>; t: number; start
 
 let phase: Phase = 'menu';
 let difficulty: Difficulty = 'normal';
-// 봇 대전에서는 늘 콩이(left). 친구 대전에서는 방장이 콩이, 게스트가 보리.
+// 봇 대전에서는 늘 콩이(left). 친구 대전에서는 대기실에서 고른 팀(0 콩이, 1 보리).
 let mode: 'bot' | 'online' = 'bot';
 let me: Side = 'left';
 const foe = () => other(me);
@@ -324,7 +324,7 @@ document.querySelectorAll<HTMLButtonElement>('[data-level]').forEach((b) =>
   b.addEventListener('click', () => newGame(b.dataset.level as Difficulty)),
 );
 $('again').addEventListener('click', () => {
-  if (mode === 'online') hostStart();
+  if (mode === 'online') void lobby?.reopen().catch((e) => ($('result-sub').textContent = lobbyErrorText(e)));
   else newGame(difficulty);
 });
 $('to-menu').addEventListener('click', () => {
@@ -334,26 +334,29 @@ $('to-menu').addEventListener('click', () => {
   phase = 'menu';
 });
 
-// ── 친구 대전 (초대코드 1:1) ──────────────────────────
-// 방장이 판정한다. 게스트는 내 수(throw)를 보내고, 방장이 보낸 결과(result)대로 연출만 한다.
+// ── 친구 대전 (로비 SDK, 1:1) ──────────────────────────
+// 방 목록·대기실·준비·시작은 서버(연호님 로비 SDK)가 관리한다. 팀 0 = 콩이(왼쪽), 팀 1 = 보리(오른쪽).
+// 판정은 시작할 때 방장이었던 쪽이 한다. 게스트는 내 수(throw)를 보내고, 방장이 보낸 결과(result)대로 연출만 한다.
 const REMOTE_GRACE = 5; // 친구 차례 시간이 끝나고 이만큼 더 기다린 뒤 방장이 시간 초과로 넘긴다
 const AIM_INTERVAL = 0.1; // 조준 중계 간격 (초)
-let room: Room | null = null;
-let rival: Player | null = null;
+let lobby: Lobby | null = null;
+let rival: Player | null = null; // 이번 판 상대 (시작할 때 정해진다)
 let myId = '';
 let gameId = 'mungtari'; // 초대 링크에 쓴다. 포털이 알려 준 값으로 바뀐다.
 let inbox: Extract<Msg, { turn: number }>[] = [];
 let aimClock = 0;
 let onlineNote = ''; // 결과 화면에 덧붙일 말 (친구가 나감 등)
 let busy = false;
-let host = false; // 판정하는 쪽(방을 만든 사람). 강아지(me)와는 따로다.
-let rivalName = ''; // 대기실에서 친구가 정한 이름 (비면 기본 이름)
+let host = false; // 이번 판을 판정하는 쪽 (시작할 때 방장)
 const isHost = () => host;
 const myName = () => safeName($<HTMLInputElement>('my-name').value);
+const sideOfTeam = (team: number | null | undefined): Side => (team === 1 ? 'right' : 'left');
+const teamOf = (side: Side) => (side === 'left' ? 0 : 1);
+const amLobbyHost = () => !!lobby && lobby.state.host === myId;
 
 function send(msg: Msg) {
-  room?.send(msg).catch(() => {
-    if (msg.t !== 'aim') hintEl.textContent = '친구에게 보내지 못했어요. 연결을 확인해 주세요.';
+  lobby?.send(msg).catch(() => {
+    if (msg.t !== 'aim' && msg.t !== 'emote') hintEl.textContent = '친구에게 보내지 못했어요. 연결을 확인해 주세요.';
   });
 }
 
@@ -388,31 +391,11 @@ function pump() {
   }
 }
 
-function onRoomMessage(data: unknown, from: Player) {
+function onGameMessage(data: unknown, from: Player) {
   const msg = parseMsg(data);
   if (!msg || !rival || from.userId !== rival.userId) return;
-  if (msg.t === 'lobby') {
-    // 게스트: 방장이 고른 강아지의 반대쪽이 내 강아지
-    if (isHost() || phase !== 'lobby') return;
-    me = other(msg.side);
-    rivalName = safeName(msg.name);
-    paintLobby();
-    send({ t: 'hello', name: myName() });
-    return;
-  }
-  if (msg.t === 'hello') {
-    if (!isHost() || phase !== 'lobby') return;
-    rivalName = safeName(msg.name);
-    paintLobby();
-    return;
-  }
-  if (msg.t === 'start') {
-    if (isHost()) return;
-    if (msg.guest !== myId) return leaveOnline('방이 꽉 찼어요. 다른 코드로 들어가 주세요.');
-    if (phase !== 'lobby' && phase !== 'over') return;
-    me = other(msg.hostSide);
-    names = { left: safeName(msg.names.left), right: safeName(msg.names.right) };
-    beginOnline(msg.seed);
+  if (msg.t === 'name') {
+    names = { ...names, [foe()]: safeName(msg.name) || DEFAULT_NAMES[foe()] };
     return;
   }
   if (msg.t === 'emote') {
@@ -430,43 +413,31 @@ function onRoomMessage(data: unknown, from: Player) {
   pump();
 }
 
-function onRoomPlayers({ joined, left }: { joined: Player[]; left: Player[] }) {
-  if (rival && left.some((p) => p.userId === rival!.userId)) {
-    if (phase === 'lobby' && isHost()) {
-      rival = null;
-      rivalName = '';
-      void room?.setJoinable(true).catch(() => {});
-      paintLobby();
-      $('lobby-note').textContent = '친구가 나갔어요. 코드를 다시 보내 주세요.';
-      return;
-    }
-    endOnline(phase === 'lobby' ? '방장이 방을 나갔어요.' : '친구가 방을 나갔어요.', true);
+// 서버가 보낸 대기실 상태 (사람·팀·준비·방장·시작 여부)
+function onLobbyState(s: LobbyState) {
+  if (s.started) {
+    // 대전 중(또는 결과 화면)에 친구가 나감 → 남은 사람이 이긴 걸로 한다
+    if (rival && !s.players.some((p) => p.userId === rival!.userId)) endOnline('친구가 방을 나갔어요.', true);
+    else if (!$('result').hidden) paintResultButtons();
     return;
   }
-  // 방장: 처음 들어온 한 명이 친구. 그 뒤에 온 사람은 start의 guest가 자기가 아니라서 스스로 나간다.
-  if (isHost() && !rival && phase === 'lobby' && joined.length) {
-    rival = joined[0];
-    rivalName = '';
-    $('lobby-note').textContent = '친구가 들어왔어요! 준비되면 시작하기를 눌러 주세요.';
-    paintLobby();
-    sendLobby();
-  }
+  if (phase !== 'lobby') return showLobby(); // 방장이 reopen → 모두 같은 방 대기실로
+  paintLobby();
 }
 
-function sendLobby() {
-  if (isHost() && rival) send({ t: 'lobby', side: me, name: myName() });
-}
-
-// 방장이 시작 (대기실의 시작하기, 결과 화면의 한 판 더). 이름은 대기실에서 정한 그대로 쓴다.
-function hostStart() {
-  if (!isHost() || !rival || !room) return;
-  void room.setJoinable(false).catch(() => {});
-  if (phase === 'lobby') {
-    names = { [me]: myName() || DEFAULT_NAMES[me], [foe()]: rivalName || DEFAULT_NAMES[foe()] } as Record<Side, string>;
-  }
-  const seed = newSeed();
-  send({ t: 'start', seed, guest: rival.userId, hostSide: me, names });
+// 서버가 시작을 알림 (나 포함 모두에게 한 번). seed가 같으니 같은 판(바람)이 된다.
+function onStart(seed: number) {
+  if (!lobby) return;
+  const s = lobby.state;
+  const friend = s.players.find((p) => p.userId !== myId);
+  if (!friend) return;
+  rival = { userId: friend.userId, displayName: friend.displayName };
+  host = s.host === myId;
+  me = sideOfTeam(s.players.find((p) => p.userId === myId)?.team);
+  // 내 이름은 바로 쓰고, 친구 이름은 친구가 보낸 name 메시지로 바꾼다
+  names = { [me]: myName() || DEFAULT_NAMES[me], [foe()]: DEFAULT_NAMES[foe()] } as Record<Side, string>;
   beginOnline(seed);
+  send({ t: 'name', name: myName() });
 }
 
 function beginOnline(seed: number) {
@@ -478,31 +449,36 @@ function beginOnline(seed: number) {
   resetBoard(seed);
 }
 
-function enterRoom(r: Room, side: Side, hostPlayer: Player | null, code: string) {
-  room = r;
-  void openChat(code);
-  me = side;
-  host = hostPlayer === null;
-  rival = hostPlayer;
-  rivalName = '';
+function enterLobby(l: Lobby) {
+  lobby = l;
+  myId = l.me;
+  rival = null;
+  host = false;
   mode = 'online';
   inbox = [];
   onlineNote = '';
-  r.onMessage(onRoomMessage);
-  r.onPlayers(onRoomPlayers);
-  r.onClose(() => {
-    if (room === r) endOnline('연결이 끊겼어요.', false);
-  });
+  $('online-note').textContent = '';
+  $<HTMLInputElement>('my-name').value = '';
+  void openChat(l.state.code);
+  l.onLobby((s) => { if (lobby === l) onLobbyState(s); });
+  l.onStart((info) => { if (lobby === l) onStart(info.seed); });
+  l.onMessage((d, f) => { if (lobby === l) onGameMessage(d, f); });
+  l.onClose(() => { if (lobby === l) endOnline('연결이 끊겼어요.', false); });
+  showLobby();
+}
+
+function dropLobby() {
+  const l = lobby;
+  lobby = null;
+  rival = null;
+  inbox = [];
+  void l?.leave().catch(() => {});
+  closeChat();
 }
 
 // 대전 도중 방이 끝남 (친구가 나감·연결 끊김). 남은 사람이 이긴 걸로 한다.
 function endOnline(reason: string, iWin: boolean) {
-  const r = room;
-  room = null;
-  rival = null;
-  inbox = [];
-  void r?.leave();
-  closeChat();
+  dropLobby();
   if (phase === 'lobby' || phase === 'menu') return showMenu(reason);
   onlineNote = reason;
   if (phase !== 'over') {
@@ -519,12 +495,7 @@ function endOnline(reason: string, iWin: boolean) {
 
 // 내가 나감
 function leaveOnline(note: string) {
-  const r = room;
-  room = null;
-  rival = null;
-  inbox = [];
-  void r?.leave();
-  closeChat();
+  dropLobby();
   showMenu(note);
 }
 
@@ -539,37 +510,59 @@ function showMenu(note: string) {
   $('menu').hidden = false;
   $('online-note').textContent = note;
   renderItems();
+  void refreshRooms();
 }
 
-function showLobby(code: string) {
+function showLobby() {
+  if (!lobby) return;
   phase = 'lobby';
-  if (isHost()) void room?.setJoinable(true).catch(() => { $('lobby-note').textContent = '친구 초대 연결을 확인하지 못했어요. 방을 다시 만들어 주세요.'; });
+  mode = 'online';
+  rival = null;
+  inbox = [];
+  flight = null;
   $('menu').hidden = true;
   $('result').hidden = true;
   $('lobby').hidden = false;
-  $('lobby-code').textContent = code;
-  $('lobby-title').textContent = isHost() ? '강아지와 이름을 정하고 친구를 기다려요' : '친구 방에 들어왔어요!';
-  $('lobby-note').textContent = isHost() ? '링크나 코드를 친구에게 보내 주세요.' : '방장이 시작하면 바로 시작해요.';
-  $('lobby-code-row').hidden = !isHost();
-  $('lobby-start').hidden = !isHost();
-  $<HTMLInputElement>('my-name').value = '';
+  $('lobby-code').textContent = lobby.state.code;
+  $('lobby-note').textContent = '';
   paintLobby();
 }
 
-// 대기실: 내 강아지 표시, 이름 칸 placeholder(고른 강아지의 기본 이름), 친구 상태, 시작 버튼
+const startProblem = (s: LobbyState) =>
+  s.players.length < 2 ? '친구가 들어와야 시작할 수 있어요.' : s.players.some((p) => !p.ready) ? '둘 다 준비해야 시작할 수 있어요.' : null;
+
+// 대기실: 내 강아지(팀), 이름 칸, 친구 상태, 준비·시작 버튼
 function paintLobby() {
+  if (!lobby) return;
+  const s = lobby.state;
+  const mine = s.players.find((p) => p.userId === myId);
+  const friend = s.players.find((p) => p.userId !== myId);
+  if (mine) me = sideOfTeam(mine.team);
+  const taken = friend ? sideOfTeam(friend.team) : null;
   document.querySelectorAll<HTMLButtonElement>('.dog-btn').forEach((b) => {
     const side = b.dataset.side as Side;
     b.setAttribute('aria-checked', String(side === me));
-    b.disabled = !isHost(); // 게스트는 남은 강아지로 자동
+    b.disabled = side !== me && (side === taken || !!mine?.ready); // 친구가 고른 강아지는 못 고른다
     b.querySelector('span')!.textContent = DEFAULT_NAMES[side];
     const im = b.querySelector('img')!;
     if (!im.getAttribute('src')) im.src = imageUrl(side === 'left' ? 'kong-idle' : 'bori-idle');
   });
   $<HTMLInputElement>('my-name').placeholder = DEFAULT_NAMES[me];
-  const friend = rivalName || DEFAULT_NAMES[foe()];
-  $('friend-line').textContent = rival ? `친구: ${friend} (${DEFAULT_NAMES[foe()]})` : '친구: 기다리는 중…';
-  $<HTMLButtonElement>('lobby-start').disabled = !rival;
+  const amHost = s.host === myId;
+  $('lobby-title').textContent = amHost ? '강아지와 이름을 정하고 친구를 기다려요' : '친구 방에 들어왔어요!';
+  $('friend-line').textContent = friend
+    ? `${amHost ? '친구' : '👑 방장'}: ${niceName(friend.displayName)} (${DEFAULT_NAMES[foe()]}) · ${friend.ready ? '준비 완료' : '준비 중'}`
+    : '친구: 기다리는 중… 링크나 코드를 보내 주세요.';
+  const ready = $<HTMLButtonElement>('lobby-ready');
+  ready.textContent = mine?.ready ? '준비 취소' : '준비';
+  ready.classList.toggle('primary', !mine?.ready);
+  const start = $<HTMLButtonElement>('lobby-start');
+  const problem = startProblem(s);
+  start.hidden = !amHost;
+  start.disabled = !!problem;
+  $('lobby-note').textContent = amHost
+    ? problem ?? '모두 준비됐어요! 시작하기를 눌러 주세요.'
+    : mine?.ready ? '방장이 시작하면 바로 시작해요.' : '강아지를 고르고 준비를 눌러 주세요.';
 }
 
 function showOnlineResult() {
@@ -593,10 +586,10 @@ function paintResultButtons() {
     toMenu.textContent = '난이도 바꾸기';
     return;
   }
-  toMenu.textContent = room ? '방 나가기' : '처음으로';
-  again.hidden = !room || !rival;
-  again.disabled = !isHost();
-  again.textContent = isHost() ? '한 판 더' : '방장이 다시 시작하면 시작돼요';
+  toMenu.textContent = lobby ? '방 나가기' : '처음으로';
+  again.hidden = !lobby;
+  again.disabled = !amLobbyHost();
+  again.textContent = amLobbyHost() ? '대기실로 (한 판 더)' : '방장이 대기실을 열면 같이 돌아가요';
 }
 
 async function readySdk() {
@@ -610,87 +603,93 @@ async function readySdk() {
   return sdk;
 }
 
-async function createRoom() {
+type Sdk = NonNullable<Awaited<typeof connection>>;
+/** 방 만들기·들어가기 공통: 서버 로비를 열고 대기실로 간다 */
+async function openLobby(doing: string, open: (sdk: Sdk) => Promise<Lobby>) {
   if (busy) return;
   busy = true;
-  $('online-note').textContent = '방을 만드는 중…';
+  $('online-note').textContent = doing;
   try {
     const sdk = await readySdk();
     if (!sdk) return;
-    // 아주 드물게 이미 누가 쓰는 코드면 다른 코드로 다시 만든다
-    for (let i = 0; i < 3; i++) {
-      const code = makeCode();
-      const r = await sdk.joinRoom(code);
-      if (r.others.length === 0) {
-        $('online-note').textContent = '';
-        enterRoom(r, 'left', null, code);
-        showLobby(code);
-        return;
-      }
-      await r.leave();
-    }
-    $('online-note').textContent = '방을 만들지 못했어요. 다시 눌러 주세요.';
-  } catch {
-    $('online-note').textContent = '방을 만들지 못했어요. 연결을 확인해 주세요.';
+    enterLobby(await open(sdk));
+  } catch (e) {
+    $('online-note').textContent = lobbyErrorText(e);
   } finally {
     busy = false;
   }
 }
 
-async function joinByCode(raw: string) {
-  if (busy) return;
+const createRoom = () =>
+  openLobby('방을 만드는 중…', (sdk) =>
+    sdk.createRoom({ title: Array.from(`${niceName(sdk.user.displayName)}의 멍타리 대전`).slice(0, 40).join(''), max: 2, teams: 2 }),
+  );
+
+function joinByCode(raw: string) {
   const code = normalizeCode(raw);
   if (code.length !== CODE_LENGTH) {
     $('online-note').textContent = `초대코드 ${CODE_LENGTH}자리를 입력해 주세요`;
     return;
   }
-  busy = true;
-  $('online-note').textContent = '방에 들어가는 중…';
-  try {
-    const sdk = await readySdk();
-    if (!sdk) return;
-    const r = await sdk.joinRoom(code);
-    if (r.others.length !== 1) {
-      await r.leave();
-      $('online-note').textContent = r.others.length ? '방이 꽉 찼어요' : '그 코드의 방을 찾지 못했어요';
-      return;
-    }
-    $('online-note').textContent = '';
-    enterRoom(r, 'right', r.others[0], code);
-    showLobby(code);
-    send({ t: 'hello', name: '' });
-  } catch {
-    $('online-note').textContent = '방에 들어가지 못했어요. 연결을 확인해 주세요.';
-  } finally {
-    busy = false;
-  }
+  void openLobby('방에 들어가는 중…', (sdk) => sdk.joinByCode(code));
 }
+
+// ── 열린 방 목록 (메뉴에 있을 때만 3초마다 새로) ──
+const roomList = $<HTMLUListElement>('room-list');
+let listTimer = 0;
+async function refreshRooms() {
+  clearTimeout(listTimer);
+  if ($('menu').hidden || lobby) return;
+  const sdk = await connection;
+  if (!sdk) return;
+  try {
+    const rooms = await sdk.listRooms();
+    roomList.replaceChildren();
+    for (const r of rooms) {
+      const li = document.createElement('li');
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = `${r.title} · ${r.players}/${r.max}명`;
+      btn.addEventListener('click', () => void openLobby('방에 들어가는 중…', (s) => s.joinLobby(r.id)));
+      li.appendChild(btn);
+      roomList.appendChild(li);
+    }
+    if (!rooms.length) {
+      const li = document.createElement('li');
+      li.className = 'empty';
+      li.textContent = '열린 방이 없어요. 방을 만들어 친구를 불러 보세요!';
+      roomList.appendChild(li);
+    }
+  } catch {
+    /* 다음 번에 다시 */
+  }
+  listTimer = window.setTimeout(() => void refreshRooms(), 3000);
+}
+$('room-refresh').addEventListener('click', () => void refreshRooms());
 
 $('room-create').addEventListener('click', () => void createRoom());
 const codeInput = $<HTMLInputElement>('room-code');
 codeInput.addEventListener('input', () => {
   codeInput.value = normalizeCode(codeInput.value);
 });
-$('room-join').addEventListener('click', () => void joinByCode(codeInput.value));
+$('room-join').addEventListener('click', () => joinByCode(codeInput.value));
 codeInput.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') void joinByCode(codeInput.value);
+  if (e.key === 'Enter') joinByCode(codeInput.value);
 });
 $('lobby-leave').addEventListener('click', () => leaveOnline(''));
-$('lobby-start').addEventListener('click', () => hostStart());
+const lobbyFail = (e: unknown) => ($('lobby-note').textContent = lobbyErrorText(e));
+$('lobby-start').addEventListener('click', () => void lobby?.start().catch(lobbyFail));
+$('lobby-ready').addEventListener('click', () => {
+  const mine = lobby?.state.players.find((p) => p.userId === myId);
+  if (lobby && mine) void lobby.setReady(!mine.ready).catch(lobbyFail);
+});
 document.querySelectorAll<HTMLButtonElement>('.dog-btn').forEach((b) =>
   b.addEventListener('click', () => {
-    if (!isHost() || phase !== 'lobby') return;
-    me = b.dataset.side as Side;
-    paintLobby();
-    sendLobby();
+    if (!lobby || phase !== 'lobby') return;
+    const side = b.dataset.side as Side;
+    if (side !== me) void lobby.setTeam(teamOf(side)).catch(lobbyFail); // 팀을 바꾸면 준비가 풀린다
   }),
 );
-const nameInput = $<HTMLInputElement>('my-name');
-nameInput.addEventListener('input', () => {
-  if (phase !== 'lobby') return;
-  if (isHost()) sendLobby();
-  else send({ t: 'hello', name: myName() });
-});
 // 클립보드에 넣는다. iframe에서 클립보드 API가 막히면 숨긴 입력칸을 선택해서 복사한다.
 async function copyText(text: string): Promise<boolean> {
   try {
@@ -715,23 +714,25 @@ $('lobby-copy').addEventListener('click', async () => {
   $('lobby-note').textContent = ok ? '코드를 복사했어요! 친구에게 보내 주세요.' : `복사하지 못했어요. 코드 ${lobbyCode()}를 직접 알려 주세요.`;
 });
 $('lobby-link').addEventListener('click', async () => {
-  let link = '';
-  try { link = await room?.getInviteLink() || ''; } catch { /* show retry below */ }
+  const link = lobby ? inviteLink(gameId, lobby.state.code) : '';
   const ok = !!link && (await copyText(link));
   $('lobby-note').textContent = ok ? '링크를 복사했어요! 친구가 누르면 바로 이 방으로 들어와요.' : '링크를 복사하지 못했어요. 코드 복사를 써 주세요.';
 });
 if (!embedded) {
   $<HTMLButtonElement>('room-create').disabled = true;
   $<HTMLButtonElement>('room-join').disabled = true;
+  $<HTMLButtonElement>('room-refresh').disabled = true;
   codeInput.disabled = true;
   $('online-note').textContent = 'PlayHub 포털에서 열면 친구와 대전할 수 있어요';
 }
 // 초대 링크로 열렸으면 메뉴를 거치지 않고 그 방에 바로 들어간다.
 if (embedded && normalizeCode(inviteCode).length === CODE_LENGTH) {
   codeInput.value = normalizeCode(inviteCode);
-  void joinByCode(inviteCode);
+  joinByCode(inviteCode);
 } else if (embedded && createInviteRoom) {
   void createRoom();
+} else {
+  void refreshRooms();
 }
 
 // ── 이모트 (친구 대전) ─────────────────────────────────
@@ -764,7 +765,7 @@ function chatLine(text: string, cls: string, who?: string) {
 
 function showChatMessage(m: ChatMessage) {
   const mine = m.from.userId === myId;
-  chatLine(m.text, mine ? 'mine' : '', mine ? undefined : m.from.displayName);
+  chatLine(m.text, mine ? 'mine' : '', mine ? undefined : niceName(m.from.displayName));
 }
 
 async function openChat(code: string) {
@@ -838,7 +839,7 @@ let emoteFx: EmoteFx[] = [];
 let emoteCooldown = 0;
 const emotesEl = $('emotes');
 // 대전 화면이 보일 때만 (대기실·결과 화면 제외)
-const emoteOpen = () => mode === 'online' && !!room && !!rival && ['aim', 'charge', 'remote', 'wait', 'fly'].includes(phase);
+const emoteOpen = () => mode === 'online' && !!lobby && !!rival && ['aim', 'charge', 'remote', 'wait', 'fly'].includes(phase);
 
 function showEmote(side: Side, e: Emote) {
   const mine = emoteFx.filter((f) => f.side === side);

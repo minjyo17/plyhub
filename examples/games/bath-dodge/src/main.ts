@@ -5,7 +5,7 @@ import type { Chat, ChatMessage } from '@playhub/game-sdk';
 import { imageUrl, isSoundOn, play, preloadImages, setSoundOn, startBgm } from './assets.ts';
 import { botInput, resetBots } from './bot.ts';
 import { draw, type Fx } from './draw.ts';
-import { LobbyError, openRelayLobby, startProblem, type Lobby, type LobbyState } from './lobby.ts';
+import { lobbyErrorText, niceName, startProblem, type Lobby, type LobbyState } from './lobby.ts';
 import { OnlineSync, TEAMS, onlineLineup, teamNo, teamOf } from './online.ts';
 import { connection, createInviteRoom, embedded, inviteCode, inviteLink, reportHeight, saveScore, topRanks } from './platform.ts';
 import {
@@ -233,7 +233,7 @@ async function showResult(g: Game, me: Dog) {
     const li = document.createElement('li');
     if (r.userId === top.myUserId) li.className = 'me';
     const name = document.createElement('span');
-    name.textContent = `${r.rank}. ${r.displayName}`;
+    name.textContent = `${r.rank}. ${niceName(r.displayName)}`;
     const sc = document.createElement('b');
     sc.textContent = r.score.toLocaleString();
     li.append(name, sc);
@@ -254,9 +254,7 @@ function paintResultButtons() {
 let lobby: Lobby | null = null;
 let sync: OnlineSync | null = null;
 let busy = false;
-const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // 헷갈리는 0·O, 1·I·L 뺌
 const CODE_LENGTH = 6;
-const makeCode = () => Array.from(crypto.getRandomValues(new Uint32Array(CODE_LENGTH)), (n) => CODE_ALPHABET[n % CODE_ALPHABET.length]).join('');
 const normalizeCode = (raw: string) => raw.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, CODE_LENGTH);
 
 async function readySdk() {
@@ -265,54 +263,15 @@ async function readySdk() {
   return sdk;
 }
 
-const lobbyErrorText = (e: unknown) =>
-  e instanceof LobbyError ? e.message : '연결을 확인해 주세요.';
-
-async function createRoom(size: number) {
+/** 방 만들기·들어가기 공통: 서버 로비를 열고 대기실로 간다 */
+async function openLobby(doing: string, open: (sdk: NonNullable<Awaited<typeof connection>>) => Promise<Lobby>) {
   if (busy) return;
   busy = true;
-  onlineNote.textContent = '방을 만드는 중…';
+  onlineNote.textContent = doing;
   try {
     const sdk = await readySdk();
     if (!sdk) return;
-    // 아주 드물게 이미 누가 쓰는 코드면 다른 코드로 다시 만든다
-    for (let i = 0; i < 3; i++) {
-      const room = await sdk.joinRoom(makeCode());
-      if (room.others.length) {
-        await room.leave();
-        continue;
-      }
-      const l = await openRelayLobby(room, sdk.user, { create: true, rules: { title: `${size}:${size} 목욕 피하기`, max: size * 2, teams: 2 } });
-      enterLobby(l);
-      return;
-    }
-    onlineNote.textContent = '방을 만들지 못했어요. 다시 눌러 주세요.';
-  } catch (e) {
-    onlineNote.textContent = `방을 만들지 못했어요. ${lobbyErrorText(e)}`;
-  } finally {
-    busy = false;
-  }
-}
-
-async function joinByCode(raw: string) {
-  if (busy) return;
-  const code = normalizeCode(raw);
-  if (code.length !== CODE_LENGTH) {
-    onlineNote.textContent = `초대코드 ${CODE_LENGTH}자리를 입력해 주세요`;
-    return;
-  }
-  busy = true;
-  onlineNote.textContent = '방에 들어가는 중…';
-  try {
-    const sdk = await readySdk();
-    if (!sdk) return;
-    const room = await sdk.joinRoom(code);
-    try {
-      enterLobby(await openRelayLobby(room, sdk.user, { create: false }));
-    } catch (e) {
-      await room.leave().catch(() => {});
-      throw e;
-    }
+    enterLobby(await open(sdk));
   } catch (e) {
     onlineNote.textContent = lobbyErrorText(e);
   } finally {
@@ -320,15 +279,65 @@ async function joinByCode(raw: string) {
   }
 }
 
+const createRoom = (size: number) =>
+  openLobby('방을 만드는 중…', (sdk) =>
+    // 빈자리는 컴퓨터가 채우니까 한 팀에만 사람이 있어도 시작할 수 있다
+    sdk.createRoom({ title: `${size}:${size} 목욕 피하기`, max: size * 2, teams: 2, teamsMustBeFilled: false }),
+  );
+
+function joinByCode(raw: string) {
+  const code = normalizeCode(raw);
+  if (code.length !== CODE_LENGTH) {
+    onlineNote.textContent = `초대코드 ${CODE_LENGTH}자리를 입력해 주세요`;
+    return;
+  }
+  void openLobby('방에 들어가는 중…', (sdk) => sdk.joinByCode(code));
+}
+
+// ── 열린 방 목록 (메뉴에 있을 때만 3초마다 새로) ──
+const roomList = $<HTMLUListElement>('#room-list');
+let listTimer = 0;
+async function refreshRooms() {
+  clearTimeout(listTimer);
+  if (menu.classList.contains('hidden') || lobby) return;
+  const sdk = await connection;
+  if (!sdk) return;
+  try {
+    const rooms = await sdk.listRooms();
+    roomList.replaceChildren();
+    for (const r of rooms) {
+      const li = document.createElement('li');
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = `${r.title} · ${niceName(r.host)} · ${r.players}/${r.max}명`;
+      btn.addEventListener('click', () => void openLobby('방에 들어가는 중…', (s) => s.joinLobby(r.id)));
+      li.append(btn);
+      roomList.append(li);
+    }
+    if (!rooms.length) {
+      const li = document.createElement('li');
+      li.className = 'empty';
+      li.textContent = '열린 방이 없어요. 방을 만들어 친구를 불러 보세요!';
+      roomList.append(li);
+    }
+  } catch {
+    /* 다음 번에 다시 */
+  }
+  listTimer = window.setTimeout(() => void refreshRooms(), 3000);
+}
+$('#room-refresh').addEventListener('click', () => void refreshRooms());
+new MutationObserver(() => void refreshRooms()).observe(menu, { attributes: true, attributeFilter: ['class'] });
+void refreshRooms();
+
 document.querySelectorAll<HTMLButtonElement>('[data-room]').forEach((btn) =>
   btn.addEventListener('click', () => void createRoom(Number(btn.dataset.room))),
 );
 const codeInput = $<HTMLInputElement>('#room-code');
 codeInput.addEventListener('input', () => (codeInput.value = normalizeCode(codeInput.value)));
 codeInput.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') void joinByCode(codeInput.value);
+  if (e.key === 'Enter') joinByCode(codeInput.value);
 });
-$('#room-join').addEventListener('click', () => void joinByCode(codeInput.value));
+$('#room-join').addEventListener('click', () => joinByCode(codeInput.value));
 
 function enterLobby(l: Lobby) {
   lobby = l;
@@ -410,7 +419,7 @@ function paintLobby(s: LobbyState) {
       tag.className = 'tag';
       if (p) {
         if (p.userId === lobby?.me) li.className = 'me';
-        name.textContent = `${p.userId === s.host ? '👑 ' : ''}${p.displayName}${p.userId === lobby?.me ? ' (나)' : ''}`;
+        name.textContent = `${p.userId === s.host ? '👑 ' : ''}${niceName(p.displayName)}${p.userId === lobby?.me ? ' (나)' : ''}`;
         tag.textContent = p.ready ? '✅ 준비' : '…';
       } else {
         li.className = 'bot';
@@ -422,7 +431,7 @@ function paintLobby(s: LobbyState) {
     // 정원보다 많이 들어간 팀(팀을 바꾼 경우)은 넘친 사람도 보여 준다
     for (const p of members.slice(size)) {
       const li = document.createElement('li');
-      li.textContent = `${p.displayName} (자리 없음)`;
+      li.textContent = `${niceName(p.displayName)} (자리 없음)`;
       ol.append(li);
     }
   }
@@ -493,7 +502,7 @@ function chatLine(text: string, cls: string, who?: string) {
 }
 const showChat = (m: ChatMessage) => {
   const mine = m.from.userId === lobby?.me;
-  chatLine(m.text, mine ? 'mine' : '', mine ? undefined : m.from.displayName);
+  chatLine(m.text, mine ? 'mine' : '', mine ? undefined : niceName(m.from.displayName));
 };
 
 async function openChat(code: string) {
@@ -550,7 +559,7 @@ chatInput.addEventListener('keydown', (e) => {
 // 초대 링크로 들어왔으면 바로 그 방으로
 if (inviteCode) {
   codeInput.value = normalizeCode(inviteCode);
-  void joinByCode(inviteCode);
+  joinByCode(inviteCode);
 } else if (createInviteRoom) void createRoom(3);
 
 // ── 루프 ─────────────────────────────────────────────────
