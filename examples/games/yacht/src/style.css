@@ -213,3 +213,16 @@ button.shared-score-cell:hover:not(:disabled),button.shared-score-cell.selected 
   .board { grid-template-areas: 'header' 'dice' 'scores'; }
   .shared-score-cell,.score-row { min-height: 30px; }
 }
+
+/* 방 채팅 (대기실·대전 중·결과) */
+.match-chat { margin-top: 15px; padding: 12px; border: 1px solid #e1e5d8; border-radius: 12px; background: #fbfcf6; }
+.match-chat .chat-log { list-style: none; margin: 0 0 8px; padding: 0 2px; height: 110px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.match-chat .chat-log li { max-width: 85%; align-self: flex-start; padding: 5px 10px; border-radius: 10px; background: #ecf0df; color: #2f4426; overflow-wrap: anywhere; line-height: 1.5; user-select: text; }
+.match-chat .chat-log li b { margin-right: 6px; color: #4c6b36; }
+.match-chat .chat-log li.mine { align-self: flex-end; background: #235936; color: #fff; }
+.match-chat .chat-log li.note { align-self: center; background: none; color: #8d987f; font-size: 11px; }
+.match-chat .chat-row { display: flex; gap: 8px; }
+.match-chat .chat-row input { flex: 1; min-width: 0; font: inherit; font-size: 13px; padding: 9px 12px; border: 1px solid #dfe3d4; border-radius: 10px; background: #fff; color: #2f4426; }
+.match-chat .chat-row button { flex: 0 0 auto; width: auto; padding: 9px 16px; }
+.multiplayer.in-match .match-chat { margin-top: 8px; padding: 8px 10px; }
+.multiplayer.in-match .match-chat .chat-log { height: 64px; }
