@@ -4,9 +4,11 @@
 
 ## 방과 대기실 (연호님 로비 SDK)
 
-- **방 만들기**: `sdk.createRoom({ title: 'N:N 목욕 피하기', max: N*2, teams: 2, teamsMustBeFilled: false })`
+- **방 만들기**: `sdk.createRoom({ title: 방 이름, max: N*2, teams: 2, teamsMustBeFilled: false })`
+  - 방 이름은 메뉴에서 적는다(20자까지). 비우면 `내 이름의 방`이 된다 (`roomTitle`). 대기실 제목에도 방 이름이 보인다.
   - 빈자리는 컴퓨터 강아지가 채우니까 친구 둘이 한 팀이 되어도 시작할 수 있다 (`teamsMustBeFilled: false`).
 - **열린 방 목록**: 메뉴에 있을 때 `sdk.listRooms()`를 3초마다 불러 보여 주고, 누르면 `sdk.joinLobby(id)`로 들어간다.
+  - 한 줄에 방 이름(크게) · 방장 · 게임 타입(`2:2`/`3:3`, 정원으로 계산 `roomType`) · 인원(`1/4명`)을 보여 준다.
 - **코드로 들어가기**: `sdk.joinByCode(코드)` (6자리)
 - **대기실**: 서버가 사람·팀·준비·방장·시작을 관리한다. 게임은 `onLobby`로 받은 상태를 그린다.
   - 팀 바꾸기 `setTeam(0|1)`, 준비 `setReady`, 시작 `start()`(방장만)
@@ -42,6 +44,6 @@
 
 - `npm test`
   - `check-sim`: 규칙
-  - `check-online`: 이름 줄이기, 시작 조건, 오류 문구를 확인한다.
+  - `check-online`: 이름 줄이기, 방 이름·게임 타입, 시작 조건, 오류 문구를 확인한다.
   - `check-online`: 두 화면이 메시지만으로 한 판을 끝까지 같이 가서 같은 승패, 같은 탈락 상태가 되는지 확인한다.
 - 로컬 포털에서 두 사용자(127.0.0.1:3317, localhost:3317)로 확인했다: 방 만들기 → 초대 링크로 입장 → 준비 → 시작 → 한 판 → 결과(점수 저장) → 대기실로 → 채팅

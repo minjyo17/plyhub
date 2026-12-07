@@ -5,7 +5,7 @@ import type { Chat, ChatMessage } from '@playhub/game-sdk';
 import { imageUrl, isSoundOn, play, preloadImages, setSoundOn, startBgm } from './assets.ts';
 import { botInput, resetBots } from './bot.ts';
 import { draw, type Fx } from './draw.ts';
-import { lobbyErrorText, niceName, startProblem, type Lobby, type LobbyState } from './lobby.ts';
+import { lobbyErrorText, niceName, roomTitle, roomType, startProblem, type Lobby, type LobbyState } from './lobby.ts';
 import { OnlineSync, TEAMS, onlineLineup, teamNo, teamOf } from './online.ts';
 import { connection, createInviteRoom, embedded, inviteCode, inviteLink, reportHeight, saveScore, topRanks } from './platform.ts';
 import {
@@ -279,10 +279,11 @@ async function openLobby(doing: string, open: (sdk: NonNullable<Awaited<typeof c
   }
 }
 
+const titleInput = $<HTMLInputElement>('#room-title');
 const createRoom = (size: number) =>
   openLobby('방을 만드는 중…', (sdk) =>
     // 빈자리는 컴퓨터가 채우니까 한 팀에만 사람이 있어도 시작할 수 있다
-    sdk.createRoom({ title: `${size}:${size} 목욕 피하기`, max: size * 2, teams: 2, teamsMustBeFilled: false }),
+    sdk.createRoom({ title: roomTitle(titleInput.value, sdk.user.displayName), max: size * 2, teams: 2, teamsMustBeFilled: false }),
   );
 
 function joinByCode(raw: string) {
@@ -309,7 +310,21 @@ async function refreshRooms() {
       const li = document.createElement('li');
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.textContent = `${r.title} · ${niceName(r.host)} · ${r.players}/${r.max}명`;
+      btn.className = 'room';
+      const name = document.createElement('span');
+      name.className = 'room-name';
+      name.textContent = r.title;
+      const host = document.createElement('span');
+      host.className = 'room-host';
+      host.textContent = `👑 ${niceName(r.host)}`;
+      const type = document.createElement('span');
+      type.className = 'room-type';
+      type.textContent = roomType(r.max);
+      const count = document.createElement('span');
+      count.className = 'room-count';
+      count.textContent = `${r.players}/${r.max}명`;
+      btn.append(name, host, type, count);
+      btn.title = `${r.title} — ${roomType(r.max)}, ${r.players}/${r.max}명 (누르면 들어가요)`;
       btn.addEventListener('click', () => void openLobby('방에 들어가는 중…', (s) => s.joinLobby(r.id)));
       li.append(btn);
       roomList.append(li);
@@ -406,6 +421,7 @@ function maybeBackToLobby(s: LobbyState) {
 
 function paintLobby(s: LobbyState) {
   $('#lobby-code').textContent = s.code;
+  $('#lobby-title').textContent = s.title || '대기실';
   const size = s.max / 2;
   for (const team of TEAMS) {
     const ol = $<HTMLOListElement>(`#team-${team}`);

@@ -12,40 +12,47 @@
       <canvas id="game" width="1600" height="900" aria-label="목욕 싫어 멍! 게임 화면"></canvas>
 
       <div id="menu" class="overlay">
-        <div class="card">
+        <div class="card menu-card">
           <h1>목욕 싫어 멍!</h1>
           <p class="lead">목욕 도구들이 강아지들을 씻기려고 몰려와요.<br>팀원과 함께 끝까지 버티면 이겨요!</p>
-          <ul class="how">
-            <li><b>이동</b> 방향키 또는 WASD (휴대폰은 화면을 끌기)</li>
-            <li><b>대시</b> 스페이스 — 잠깐 빨라지고 안 맞아요</li>
-            <li><b>살리기</b> 수건 쓴 팀원 옆에 잠깐 서 있으면 부활!</li>
-            <li><b>승리</b> 4라운드 뒤 더 많이 남은 팀이 이겨요</li>
-          </ul>
-          <p class="pick">내 강아지</p>
-          <div id="breeds" class="breeds"></div>
-          <p class="pick">혼자 하기 (나머지는 컴퓨터 강아지)</p>
-          <div class="modes">
-            <button data-size="2" type="button">2 : 2</button>
-            <button data-size="3" type="button" class="primary">3 : 3</button>
+          <div class="menu-cols">
+            <section class="menu-col">
+              <ul class="how">
+                <li><b>이동</b> 방향키 또는 WASD (휴대폰은 화면을 끌기)</li>
+                <li><b>대시</b> 스페이스 — 잠깐 빨라지고 안 맞아요</li>
+                <li><b>살리기</b> 수건 쓴 팀원 옆에 잠깐 서 있으면 부활!</li>
+                <li><b>승리</b> 4라운드 뒤 더 많이 남은 팀이 이겨요</li>
+              </ul>
+              <p class="pick">내 강아지</p>
+              <div id="breeds" class="breeds"></div>
+              <p class="pick">혼자 하기 (나머지는 컴퓨터 강아지)</p>
+              <div class="modes">
+                <button data-size="2" type="button">2 : 2</button>
+                <button data-size="3" type="button" class="primary">3 : 3</button>
+              </div>
+            </section>
+            <section class="menu-col online-col">
+              <p class="pick">친구와 하기 (빈자리는 컴퓨터 강아지)</p>
+              <input id="room-title" class="room-title" maxlength="20" placeholder="방 이름 (비우면 '내 이름의 방')" autocomplete="off" aria-label="방 이름">
+              <div class="modes online">
+                <button data-room="2" type="button">방 만들기 2 : 2</button>
+                <button data-room="3" type="button">방 만들기 3 : 3</button>
+              </div>
+              <div class="code-row">
+                <input id="room-code" maxlength="6" placeholder="초대코드 6자리" autocomplete="off" aria-label="초대코드">
+                <button id="room-join" type="button">들어가기</button>
+              </div>
+              <p id="online-note" class="note"></p>
+              <p class="pick room-head">열린 방 <span class="room-cols">방 이름 · 게임 · 인원</span> <button id="room-refresh" type="button" class="small">새로고침</button></p>
+              <ul id="room-list" class="room-list"></ul>
+            </section>
           </div>
-          <p class="pick">친구와 하기 (빈자리는 컴퓨터 강아지)</p>
-          <div class="modes online">
-            <button data-room="2" type="button">방 만들기 2 : 2</button>
-            <button data-room="3" type="button">방 만들기 3 : 3</button>
-          </div>
-          <div class="code-row">
-            <input id="room-code" maxlength="6" placeholder="초대코드 6자리" autocomplete="off" aria-label="초대코드">
-            <button id="room-join" type="button">들어가기</button>
-          </div>
-          <p id="online-note" class="note"></p>
-          <p class="pick">열린 방 <button id="room-refresh" type="button" class="small">새로고침</button></p>
-          <ul id="room-list" class="room-list"></ul>
         </div>
       </div>
 
       <div id="lobby" class="overlay hidden">
         <div class="card wide">
-          <h2>대기실</h2>
+          <h2 id="lobby-title">대기실</h2>
           <p class="lead">초대코드 <b id="lobby-code" class="code"></b> <button id="lobby-copy" type="button" class="small">초대 링크 복사</button></p>
           <div class="teams">
             <div class="team red"><h3>빨강 팀</h3><ol id="team-red"></ol></div>
