@@ -42,16 +42,27 @@ export const games = [{
   rules: ['턴마다 주사위를 최대 세 번 굴리고, 빈 점수 항목 하나에 기록해요.', '상단 점수 63점 이상이면 보너스 35점. 가장 높은 총점이 승리해요.', '완주한 대전 기록만 랭킹에 저장돼요. 기권·미완주·혼자 연습은 제외돼요.'],
   urlKey: 'yachtGameUrl', frameHeight: 1800,
 }, {
-  // 지금은 나 + 컴퓨터 강아지들. 온라인 팀 대전이 붙으면 multiplayer: true로 바꾼다.
-  id: 'bath-dodge', multiplayer: false, maxPlayers: 1, title: '목욕 싫어 멍!', subtitle: '물줄기 피해서, 친구 구하기.',
+  // 혼자(컴퓨터 강아지들과) 또는 친구와 온라인 팀 대전 (2:2, 3:3, 빈자리는 컴퓨터)
+  id: 'bath-dodge', multiplayer: true, maxPlayers: 6, title: '목욕 싫어 멍!', subtitle: '물줄기 피해서, 친구 구하기.',
   description: '빨강 팀과 파랑 팀 강아지들이 목욕 도구 보스의 공격을 피해 끝까지 버텨요.',
-  genre: '팀 피하기', tags: ['피하기', '팀전', '봇 대전'],
+  genre: '팀 피하기', tags: ['피하기', '팀전', '친구 대전'],
   controls: '방향키 · WASD 이동 · Space 대시 · 화면 끌기',
   controlsNote: '쓰러진 팀원 옆에 잠깐 서 있으면 다시 살아나요',
   aboutTitle: '목욕은 싫어, 친구는 좋아.',
   about: '호스, 비누, 샤워기, 드라이기가 차례로 강아지들을 씻기러 옵니다. 경고 표시를 보고 물줄기와 물방울을 피하고, 붙잡힌 팀원은 옆에 서서 구해 주세요. 4라운드 동안 더 많이 살아남은 팀이 이겨요.',
   rules: ['한 번 맞으면 목욕 당해서 쓰러져요.', '쓰러진 팀원 옆에 1.3초 서 있으면 살아나요.', '버틴 시간, 살려 준 횟수, 팀 승리로 점수가 매겨져요.'],
   urlKey: 'bathDodgeGameUrl', frameHeight: 820,
+}, {
+  // 혼자(랭킹) 또는 온라인 대전 2~4명 (로비 SDK). 대전 점수는 랭킹에 안 올린다.
+  id: 'block-drop', multiplayer: true, maxPlayers: 4, title: '블록 드롭', subtitle: '꽉 찬 줄은 사라져요.',
+  description: '떨어지는 블록을 돌리고 맞춰서 가로줄을 꽉 채워 지우세요. 친구와 방해줄 대전도 할 수 있어요.',
+  genre: '블록 퍼즐', tags: ['퍼즐', '싱글 플레이', '친구 대전'],
+  controls: '←→ 이동 · ↑/X 회전 · ↓ 내리기 · Space 바로 내리기 · 화면 버튼',
+  controlsNote: 'P로 일시정지 · 탭을 벗어나면 자동 정지',
+  aboutTitle: '한 줄 한 줄, 빈틈없이.',
+  about: '일곱 가지 모양의 블록이 위에서 떨어집니다. 돌리고 옮겨서 가로줄을 빈틈없이 채우면 그 줄이 사라져요. 열 줄을 지울 때마다 레벨이 오르고 블록이 더 빨리 떨어집니다.',
+  rules: ['한 번에 1·2·3·4줄을 지우면 100·300·500·800점에 레벨을 곱해요.', '직접 내린 칸만큼 보너스 점수를 받아요. 바로 내리기는 칸당 2점.', '블록이 꼭대기까지 쌓이면 끝. 최고 점수가 랭킹에 남아요.', '온라인 대전: 2줄 이상 지우면 상대에게 방해줄을 보내요. 끝까지 남는 사람이 이겨요.'],
+  urlKey: 'blockDropGameUrl', frameHeight: 980,
 }] as const
 export type Game = (typeof games)[number]
 export function findGame(id: unknown): Game | undefined {

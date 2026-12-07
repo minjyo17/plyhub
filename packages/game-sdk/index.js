@@ -18,6 +18,15 @@ const cleanChat = value => {
 }
 const validChat = value => isRecord(value) && typeof value.id === 'string' && cleanChat(value.text) === value.text && validUser(value.from) && Number.isFinite(value.at)
 const copyChat = value => ({ id: value.id, text: value.text, from: { userId: value.from.userId, displayName: value.from.displayName }, at: value.at })
+const lobbyCode = /^[A-Z0-9]{6}$/
+const isInt = value => Number.isInteger(value)
+const validLobbyPlayer = value => validUser(value) && (value.team === null || isInt(value.team)) && typeof value.ready === 'boolean'
+const validLobby = value => isRecord(value) && typeof value.id === 'string' && typeof value.code === 'string' && typeof value.title === 'string' && typeof value.host === 'string' &&
+  isInt(value.max) && isInt(value.teams) && typeof value.teamsMustBeFilled === 'boolean' && typeof value.started === 'boolean' && Array.isArray(value.players) && value.players.every(validLobbyPlayer)
+const validSummary = value => isRecord(value) && typeof value.id === 'string' && typeof value.code === 'string' && typeof value.title === 'string' && typeof value.host === 'string' &&
+  isInt(value.players) && isInt(value.max) && isInt(value.teams) && typeof value.open === 'boolean'
+const copyLobby = value => ({ id: value.id, code: value.code, title: value.title, host: value.host, max: value.max, teams: value.teams, teamsMustBeFilled: value.teamsMustBeFilled, started: value.started,
+  players: value.players.map(p => ({ userId: p.userId, displayName: p.displayName, team: p.team, ready: p.ready })) })
 const validRank = value => validUser(value) && Number.isSafeInteger(value.rank) && value.rank > 0 && Number.isSafeInteger(value.score) && value.score >= 0 && value.score <= maxScore
 
 // ── 욕설 가리기 ─────────────────────────────────────────
@@ -87,6 +96,8 @@ export async function connectPlayHub({ platformOrigin, timeoutMs = 15000 } = {})
   let early = null // joinRoom 응답보다 먼저 온 방 이벤트
   let chat = null
   let earlyChat = null // joinChat 응답보다 먼저 온 채팅 이벤트
+  let lobby = null
+  let earlyLobby = null // 로비 입장 응답보다 먼저 온 로비 이벤트
   function receive(event) {
     if (event.source !== host || event.origin !== platformOrigin) return
     const data = event.data
@@ -94,6 +105,11 @@ export async function connectPlayHub({ platformOrigin, timeoutMs = 15000 } = {})
       if (typeof data.event === 'string' && data.event.startsWith('chat')) {
         if (chat) chat.handle(data.event, data.payload)
         else if (earlyChat && earlyChat.length < 64) earlyChat.push([data.event, data.payload])
+        return
+      }
+      if (typeof data.event === 'string' && data.event.startsWith('lobby')) {
+        if (lobby) lobby.handle(data.event, data.payload)
+        else if (earlyLobby && earlyLobby.length < 64) earlyLobby.push([data.event, data.payload])
         return
       }
       if (room) room.handle(data.event, data.payload)
@@ -114,6 +130,7 @@ export async function connectPlayHub({ platformOrigin, timeoutMs = 15000 } = {})
     disposed = true
     room?.close()
     chat?.close()
+    lobby?.close()
     window.removeEventListener('message', receive)
     for (const item of pending.values()) {
       clearTimeout(item.timer); clearInterval(item.retry)
@@ -189,7 +206,108 @@ export async function connectPlayHub({ platformOrigin, timeoutMs = 15000 } = {})
       for (const [event, payload] of buffered) chat.handle(event, payload)
       return chat.api
     },
+    // 로비(서버가 관리하는 방). 방 목록·정원·방장·준비·팀·시작을 서버가 정한다.
+    async listRooms() {
+      const result = await request('lobbyList')
+      if (!isRecord(result) || !Array.isArray(result.rooms) || !result.rooms.every(validSummary)) throw fail('INVALID_RESPONSE', '잘못된 방 목록 응답입니다.')
+      return result.rooms.map(r => ({ id: r.id, code: r.code, title: r.title, host: r.host, players: r.players, max: r.max, teams: r.teams, open: r.open }))
+    },
+    async createRoom(options) {
+      if (!isRecord(options) || typeof options.title !== 'string' || !isInt(options.max) || !isInt(options.teams ?? 0) || (options.teamsMustBeFilled !== undefined && typeof options.teamsMustBeFilled !== 'boolean')) throw fail('INVALID_ARGUMENT', '방 정보(title, max, teams)를 확인해 주세요.')
+      const payload = { title: options.title, max: options.max, teams: options.teams ?? 0 }
+      if (options.teamsMustBeFilled !== undefined) payload.teamsMustBeFilled = options.teamsMustBeFilled
+      return enterLobby('lobbyCreate', payload)
+    },
+    async joinLobby(id) {
+      if (typeof id !== 'string' || !id || id.length > 128) throw fail('INVALID_ARGUMENT', '방 ID를 확인해 주세요.')
+      return enterLobby('lobbyJoin', { id })
+    },
+    async joinByCode(code) {
+      if (typeof code !== 'string' || !lobbyCode.test(code.trim().toUpperCase())) throw fail('INVALID_ARGUMENT', '방 코드는 영문 대문자·숫자 6자여야 합니다.')
+      return enterLobby('lobbyJoin', { code: code.trim().toUpperCase() })
+    },
     dispose,
+  }
+
+  async function enterLobby(method, payload) {
+    lobby?.close()
+    lobby = null
+    const buffered = earlyLobby = []
+    let result
+    try { result = await request(method, payload) } finally { if (earlyLobby === buffered) earlyLobby = null }
+    if (!isRecord(result) || !validLobby(result.state)) throw fail('INVALID_RESPONSE', '잘못된 방 응답입니다.')
+    lobby = createLobby(copyLobby(result.state))
+    for (const [event, payload] of buffered) lobby.handle(event, payload)
+    return lobby.api
+  }
+
+  function createLobby(initial) {
+    let state = initial
+    let closed = false
+    const listeners = { lobby: new Set(), start: new Set(), message: new Set(), close: new Set() }
+    // 리스너를 달기 전에 온 시작·게임 메시지는 모아 뒀다가 처음 리스너가 생기면 전달한다
+    const backlog = { start: [], message: [] }
+    const call = (type, ...args) => {
+      if (!listeners[type].size && backlog[type]) { if (backlog[type].length < 64) backlog[type].push(args); return }
+      for (const listener of listeners[type]) { try { listener(...args) } catch (error) { console.error(error) } }
+    }
+    const on = type => listener => {
+      if (typeof listener !== 'function') throw fail('INVALID_ARGUMENT', '리스너는 함수여야 합니다.')
+      listeners[type].add(listener)
+      const waiting = backlog[type]?.splice(0)
+      if (waiting?.length) queueMicrotask(() => { for (const args of waiting) if (!closed) call(type, ...args) })
+      return () => listeners[type].delete(listener)
+    }
+    const action = async (method, body = {}) => {
+      if (closed) throw fail('NO_ROOM', '이미 나간 방입니다.')
+      await request(method, body)
+    }
+    const self = {
+      close() {
+        if (closed) return
+        closed = true
+        if (lobby === self) lobby = null
+        call('close')
+      },
+      handle(event, payload) {
+        if (closed) return
+        if (event === 'lobbyState' && validLobby(payload)) { state = copyLobby(payload); call('lobby', copyLobby(state)) }
+        else if (event === 'lobbyStart' && isRecord(payload) && isInt(payload.seed) && Array.isArray(payload.order) && payload.order.every(id => typeof id === 'string')) call('start', { seed: payload.seed, order: [...payload.order] })
+        else if (event === 'lobbyData' && isRecord(payload) && validUser(payload.from)) call('message', payload.data, { userId: payload.from.userId, displayName: payload.from.displayName })
+        else if (event === 'lobbyClosed') self.close()
+      },
+      api: Object.freeze({
+        me: connection.user.userId,
+        get state() { return copyLobby(state) },
+        get closed() { return closed },
+        async setReady(ready) {
+          if (typeof ready !== 'boolean') throw fail('INVALID_ARGUMENT', '준비 여부는 boolean이어야 합니다.')
+          await action('lobbyReady', { ready })
+        },
+        async setTeam(team) {
+          if (!isInt(team) || team < 0 || team >= state.teams) throw fail('INVALID_ARGUMENT', `팀 번호는 0~${state.teams - 1}이어야 합니다.`)
+          await action('lobbyTeam', { team })
+        },
+        start: () => action('lobbyStart'),
+        reopen: () => action('lobbyReopen'),
+        async send(data) {
+          let text
+          try { text = JSON.stringify(data) } catch { text = '' }
+          if (!isRecord(data) || !text || text.length > maxRoomMessage) throw fail('INVALID_ARGUMENT', `방 메시지는 ${maxRoomMessage}자 이하의 JSON 객체여야 합니다.`)
+          await action('lobbySend', { data })
+        },
+        async leave() {
+          if (closed) return
+          self.close()
+          try { await request('lobbyLeave') } catch { /* 이미 끊긴 연결이면 포털이 정리한다 */ }
+        },
+        onLobby: on('lobby'),
+        onStart: on('start'),
+        onMessage: on('message'),
+        onClose: on('close'),
+      }),
+    }
+    return self
   }
 
   function createChat(key, history) {

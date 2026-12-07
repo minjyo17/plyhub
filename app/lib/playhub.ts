@@ -1,4 +1,5 @@
 import { openYachtRoom } from './yacht-room.ts'
+import { listLobbies, openLobby, type LobbyHandlers, type LobbyTarget } from './lobby.ts'
 import { Client, type LeaderboardRecord, type Presence, Session } from '@heroiclabs/nakama-js'
 import { openPortalPresence, type PresenceHandlers, type PublicPlayer } from './presence.ts'
 import { createInvitesApi, InviteError } from './invites.ts'
@@ -56,6 +57,7 @@ const LEADERBOARDS: Record<string, string> = {
   mungtari: 'playhub-mungtari',
   yacht: 'playhub-yacht',
   'bath-dodge': 'playhub-bath-dodge',
+  'block-drop': 'playhub-block-drop',
 }
 export const MAX_SCORE = 1_000_000_000
 
@@ -469,6 +471,20 @@ export function createPlayHubSdk(options: ConnectionOptions, storage: GuestStora
         try { close() } finally { socket.disconnect(false) }
         throw error
       }
+    },
+    // 로비(authoritative match). 방처럼 이 포털 사용자에게 묶인 소켓 하나를 쓰고, 로그아웃하면 같이 닫힌다.
+    async listLobbies(gameId: string) {
+      leaderboardFor(gameId)
+      return authenticated(active => listLobbies(client, active, gameId))
+    },
+    async joinLobby(gameId: string, target: LobbyTarget, handlers: LobbyHandlers) {
+      leaderboardFor(gameId)
+      // 방 제목은 다른 사람 목록에 보이므로 욕설을 가린다.
+      if ('create' in target) target = { create: { ...target.create, title: Array.from(filterProfanity(target.create.title)).slice(0, 40).join('') } }
+      const expected = revision
+      const active = await authenticated(async active => active)
+      current(expected)
+      return openLobby({ client, session: active, secure: url.protocol === 'https:', gameId, target, handlers, assertCurrent: () => current(expected), registerClose: close => { rooms.add(close); return () => rooms.delete(close) } })
     },
     // 채팅도 방처럼 이 포털 사용자에게 묶인 소켓 하나를 쓰고, 로그아웃하면 같이 닫힌다.
     async joinChat(gameId: string, key: string, handlers: ChatHandlers): Promise<ChatHandle> {

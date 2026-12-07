@@ -30,7 +30,7 @@ Ubuntu 호스트 `younho9s-eq-mini`에서 rootless Podman으로 Nakama를 상시
 mkdir -p ~/services/plyhub-nakama/modules
 # 2. 런타임 모듈 빌드 (개발 PC) 후 modules/ 로 복사
 cd infra/nakama && npm ci && npm run build      # build/index.js 생성
-scp build/index.js eq-mini:~/services/plyhub-nakama/modules/index.js
+scp build/index.js younho9s-eq-mini:~/services/plyhub-nakama/modules/index.js
 # 3. 호스트에서 비밀값 생성 (무작위, chmod 600, 값은 출력되지 않음)
 cd ~/services/plyhub-nakama && ./init-env.sh
 #    TUNNEL_TOKEN은 자동 생성되지 않습니다. 아래 "외부 공개"에서 만든 토큰을 .env에 직접 추가하세요.

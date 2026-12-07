@@ -185,6 +185,8 @@ export type Game = {
   bubbles: LiveBubble[];
   winner: Team | 'draw' | null;
   events: Event[];
+  /** 승패를 이 화면에서 정하는가. 온라인에서 방장이 아니면 false: 방장이 알려 주는 결과를 기다린다. */
+  referee: boolean;
 };
 
 export function createGame(seed: number, dogs: Omit<Dog, 'x' | 'y' | 'face' | 'moving' | 'out' | 'outAt' | 'safeUntil' | 'dashUntil' | 'dashReady' | 'dashDir' | 'revive' | 'happyUntil' | 'survived' | 'revives'>[]): Game {
@@ -220,6 +222,7 @@ export function createGame(seed: number, dogs: Omit<Dog, 'x' | 'y' | 'face' | 'm
     bubbles: [],
     winner: null,
     events: [],
+    referee: true,
   };
 }
 
@@ -418,6 +421,11 @@ function checkWinner(g: Game) {
 }
 
 function finish(g: Game, winner: Team | 'draw') {
+  if (g.referee) finishGame(g, winner);
+}
+
+/** 판 끝. 온라인에서 방장이 아닌 화면은 방장이 보낸 결과로 직접 부른다. */
+export function finishGame(g: Game, winner: Team | 'draw') {
   if (g.phase === 'over') return;
   g.phase = 'over';
   g.phaseAt = g.time;

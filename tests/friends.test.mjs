@@ -91,7 +91,7 @@ test('logout during eligibility lookup prevents starting a friend mutation',asyn
 })
 test('server hooks enforce Google eligibility for both sides, IDs and username requests',()=>{
   const context=vm.createContext({nkruntime:{SortOrder:{DESCENDING:'desc'},Operator:{BEST:'best'}}})
-  vm.runInContext(ts.transpileModule(['google-auth.ts','profile.ts','friends.ts','invites.ts','yacht.ts','main.ts'].map(name=>readFileSync(new URL(`../infra/nakama/src/${name}`,import.meta.url),'utf8')).join('\n'),{compilerOptions:{target:ts.ScriptTarget.ES5,module:ts.ModuleKind.None}}).outputText,context)
+  vm.runInContext(ts.transpileModule(['google-auth.ts','profile.ts','friends.ts','invites.ts','yacht.ts','lobby.ts','main.ts'].map(name=>readFileSync(new URL(`../infra/nakama/src/${name}`,import.meta.url),'utf8')).join('\n'),{compilerOptions:{target:ts.ScriptTarget.ES5,module:ts.ModuleKind.None}}).outputText,context)
   let sender=true,target=true
   const nk={accountGetId:()=>({user:{googleId:sender?'google':''}}),usersGetId:ids=>ids.map(userId=>({userId,googleId:target?'google':''})),usersGetUsername:()=>[{userId:other,googleId:target?'google':''}]}
   const ctx={userId:me}

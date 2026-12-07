@@ -19,6 +19,8 @@ const InitModule: nkruntime.InitModule = function (_ctx, logger, nk, _initialize
   _initializer.registerRtAfter('MatchJoin', afterPlayHubRoomJoin);
   _initializer.registerRpc('playhub_invites', rpcPlayHubInvites);
   _initializer.registerRpc('playhub_yacht_room', rpcYachtRoom);
+  _initializer.registerRpc('playhub_lobby', rpcLobby);
+  _initializer.registerMatch('playhub_lobby', {matchInit: lobbyMatchInit, matchJoinAttempt: lobbyMatchJoinAttempt, matchJoin: lobbyMatchJoin, matchLeave: lobbyMatchLeave, matchLoop: lobbyMatchLoop, matchTerminate: lobbyMatchTerminate, matchSignal: lobbyMatchSignal});
   _initializer.registerMatch('playhub_yacht', {matchInit: yachtMatchInit, matchJoinAttempt: yachtMatchJoinAttempt, matchJoin: yachtMatchJoin, matchLeave: yachtMatchLeave, matchLoop: yachtMatchLoop, matchTerminate: yachtMatchTerminate, matchSignal: yachtMatchSignal});
   // Idempotent: an existing leaderboard and its scores are kept on restart.
   // Stage 3 will use this ID for the test game's score submission.
@@ -46,6 +48,16 @@ const InitModule: nkruntime.InitModule = function (_ctx, logger, nk, _initialize
     nkruntime.Operator.BEST, null,
     { gameId: 'mungtari', title: '멍타리 대전' }, true,
   )
+  nk.leaderboardCreate(
+    'playhub-block-drop', false, nkruntime.SortOrder.DESCENDING,
+    nkruntime.Operator.BEST, null,
+    { gameId: 'block-drop', title: '블록 드롭' }, true,
+  )
   nk.leaderboardCreate('playhub-yacht', true, nkruntime.SortOrder.DESCENDING, nkruntime.Operator.BEST, null, {gameId:'yacht',title:'행운의 주사위'}, true);
-  logger.info('PlayHub leaderboards ready: playhub-yacht, playhub-test, playhub-snake, playhub-cosmic-merge, playhub-mungtari')
+  nk.leaderboardCreate(
+    'playhub-bath-dodge', false, nkruntime.SortOrder.DESCENDING,
+    nkruntime.Operator.BEST, null,
+    { gameId: 'bath-dodge', title: '목욕 싫어 멍!' }, true,
+  )
+  logger.info('PlayHub leaderboards ready: playhub-yacht, playhub-test, playhub-snake, playhub-cosmic-merge, playhub-mungtari, playhub-bath-dodge, playhub-block-drop')
 }
