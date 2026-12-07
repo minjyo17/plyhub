@@ -5,7 +5,7 @@ import {
 } from './sim.ts';
 import { planBotShot, type Difficulty } from './bot.ts';
 import { connection, embedded, inviteCode, inviteLink, createInviteRoom, reportHeight, saveScore } from './platform.ts';
-import { safeName, niceName, lobbyErrorText, normalizeCode, parseMsg, CODE_LENGTH, EMOTES, type Emote, type Msg } from './online.ts';
+import { safeName, niceName, roomTitle, lobbyErrorText, normalizeCode, parseMsg, CODE_LENGTH, EMOTES, type Emote, type Msg } from './online.ts';
 import type { Chat, ChatMessage, Lobby, LobbyState, Player } from '@playhub/game-sdk';
 import { img, imageUrl, isSoundOn, play, preloadImages, setSoundOn, startBgm } from './assets.ts';
 import { INK, drawBackground, drawBone, drawBubble, drawDog, drawEmoteBubble, drawFence, drawItemIcon, drawPaw } from './draw.ts';
@@ -549,6 +549,7 @@ function paintLobby() {
   });
   $<HTMLInputElement>('my-name').placeholder = DEFAULT_NAMES[me];
   const amHost = s.host === myId;
+  $('lobby-room').textContent = s.title;
   $('lobby-title').textContent = amHost ? '강아지와 이름을 정하고 친구를 기다려요' : '친구 방에 들어왔어요!';
   $('friend-line').textContent = friend
     ? `${amHost ? '친구' : '👑 방장'}: ${niceName(friend.displayName)} (${DEFAULT_NAMES[foe()]}) · ${friend.ready ? '준비 완료' : '준비 중'}`
@@ -622,7 +623,7 @@ async function openLobby(doing: string, open: (sdk: Sdk) => Promise<Lobby>) {
 
 const createRoom = () =>
   openLobby('방을 만드는 중…', (sdk) =>
-    sdk.createRoom({ title: Array.from(`${niceName(sdk.user.displayName)}의 멍타리 대전`).slice(0, 40).join(''), max: 2, teams: 2 }),
+    sdk.createRoom({ title: roomTitle($<HTMLInputElement>('room-title').value, sdk.user.displayName), max: 2, teams: 2 }),
   );
 
 function joinByCode(raw: string) {
@@ -649,7 +650,15 @@ async function refreshRooms() {
       const li = document.createElement('li');
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.textContent = `${r.title} · ${r.players}/${r.max}명`;
+      btn.className = 'room';
+      const cell = (cls: string, text: string) => {
+        const span = document.createElement('span');
+        span.className = cls;
+        span.textContent = text;
+        return span;
+      };
+      btn.append(cell('room-name', r.title), cell('room-host', `👑 ${niceName(r.host)}`), cell('room-type', '1:1'), cell('room-count', `${r.players}/${r.max}명`));
+      btn.title = `${r.title} — 1:1, ${r.players}/${r.max}명 (누르면 들어가요)`;
       btn.addEventListener('click', () => void openLobby('방에 들어가는 중…', (s) => s.joinLobby(r.id)));
       li.appendChild(btn);
       roomList.appendChild(li);
