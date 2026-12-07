@@ -19,6 +19,18 @@ export function niceName(name: string): string {
   return guest ? `게스트 ${guest.toLowerCase()}` : name.trim() || '친구';
 }
 
+/** 방 이름: 적은 이름(앞뒤 공백·줄바꿈 정리, 20자까지). 비우면 "내 이름의 방" */
+export function roomTitle(typed: string, myName: string): string {
+  const t = typed.replace(/\s+/g, ' ').trim().slice(0, 20);
+  return t || `${niceName(myName)}의 방`.slice(0, 40);
+}
+
+/** 게임 타입: 정원 4 → "2:2", 6 → "3:3" */
+export function roomType(max: number): string {
+  const side = Math.floor(max / 2);
+  return `${side}:${side}`;
+}
+
 const ERRORS: Record<string, string> = {
   NO_ROOM: '그 코드의 방을 찾지 못했어요.',
   ROOM_FULL: '방이 꽉 찼어요.',

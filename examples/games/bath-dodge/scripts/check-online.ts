@@ -1,6 +1,6 @@
 // 온라인 대기실 도우미·판 맞추기 점검: npm test
 import assert from 'node:assert/strict';
-import { lobbyErrorText, niceName, startProblem, type LobbyState, type Sender } from '../src/lobby.ts';
+import { lobbyErrorText, niceName, roomTitle, roomType, startProblem, type LobbyState, type Sender } from '../src/lobby.ts';
 import { OnlineSync, onlineLineup, parseNet, shortName, type NetMsg } from '../src/online.ts';
 import { botInput, resetBots } from '../src/bot.ts';
 import { STEP, createGame, step, type Game, type Input } from '../src/sim.ts';
@@ -10,6 +10,13 @@ assert.equal(niceName('guest_7bfe306c9a'), '게스트 7bfe');
 assert.equal(niceName('  멍멍이 '), '멍멍이');
 assert.equal(niceName(''), '친구');
 assert.equal(shortName('guest_ABCD1234'), '게스트 abcd');
+
+// 1-1. 방 이름·게임 타입
+assert.equal(roomTitle('  같이   놀자 ', 'guest_ab12cd'), '같이 놀자');
+assert.equal(roomTitle('', 'guest_ab12cd'), '게스트 ab12의 방');
+assert.equal(roomTitle('가'.repeat(30), '멍멍'), '가'.repeat(20));
+assert.equal(roomType(4), '2:2');
+assert.equal(roomType(6), '3:3');
 
 // 2. 시작 조건 (서버와 같은 규칙: 팀 채우기 옵션 끄면 한 팀에 몰려도 된다)
 const base: LobbyState = { id: 'r', code: 'AAAAAA', title: 't', host: 'A', max: 6, teams: 2, teamsMustBeFilled: false, started: false, players: [] };

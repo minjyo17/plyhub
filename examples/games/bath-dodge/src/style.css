@@ -105,3 +105,46 @@ h1, h2 { margin: 0 0 6px; font-size: 30px; font-weight: 900; }
   .dash { display: inline-block; }
   .hint { display: none; }
 }
+
+/* 처음 메뉴: 넓은 화면에서는 왼쪽(혼자 하기) · 오른쪽(친구와 하기) 두 칸 → 방 목록이 스크롤 없이 보인다 */
+.menu-card { width: min(940px, 100%); }
+.menu-card .lead { margin-bottom: 6px; }
+.menu-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; text-align: center; }
+.menu-col > .pick:first-child, .menu-col > .how:first-child { margin-top: 0; }
+.online-col { padding-left: 18px; border-left: 2px dashed #e0cfb3; }
+.online-col .modes.online button { min-width: 0; flex: 1; padding: 10px 8px; }
+.online-col .code-row input { flex: 1; width: auto; min-width: 0; }
+.online-col .room-list { max-height: 150px; overflow-y: auto; padding: 2px; }
+@media (max-width: 1000px) {
+  .menu-card { padding: 12px 16px; }
+  .menu-card h1 { font-size: 24px; margin-bottom: 2px; }
+  .menu-card .lead { font-size: 13px; }
+  .menu-card .how { font-size: 12px; padding: 6px 10px; }
+  .menu-card .breed { width: 80px; }
+  .menu-card .breed img { width: 60px; height: 60px; }
+  .menu-card .modes button { padding: 8px 12px; font-size: 16px; }
+  .online-col .room-list { max-height: 120px; }
+  .online-col .room-list button.room { padding: 5px 10px; }
+  .room-title { padding: 6px 10px; margin-bottom: 6px; }
+}
+@media (max-width: 760px) {
+  .menu-cols { grid-template-columns: 1fr; gap: 4px; }
+  .online-col { padding-left: 0; border-left: 0; }
+}
+
+/* 방 만들기: 방 이름 · 열린 방 한 줄 = 방 이름 / 방장 / 게임 타입 / 인원 */
+.room-title {
+  display: block; width: 100%; margin: 0 0 8px; padding: 8px 12px; font: inherit; font-size: 15px; font-weight: 700;
+  color: #4a3428; border: 2px solid #4a3428; border-radius: 12px; background: #fff;
+}
+.room-head { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.room-cols { font-weight: 600; font-size: 12px; color: #9a836f; }
+.room-list button.room {
+  display: grid; grid-template-columns: 1fr auto auto; grid-template-rows: auto auto; column-gap: 8px; align-items: center;
+  padding: 7px 12px;
+}
+.room-name { grid-column: 1; font-size: 15px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-host { grid-column: 1; grid-row: 2; font-size: 12px; font-weight: 600; color: #9a836f; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-type, .room-count { grid-row: 1 / 3; padding: 3px 9px; border-radius: 999px; font-size: 13px; font-weight: 800; white-space: nowrap; }
+.room-type { background: #ffe39a; border: 2px solid #f2b84b; }
+.room-count { background: #e5f3d6; border: 2px solid #9fd36f; }
