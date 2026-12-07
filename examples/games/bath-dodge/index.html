@@ -23,10 +23,40 @@
           </ul>
           <p class="pick">내 강아지</p>
           <div id="breeds" class="breeds"></div>
-          <p class="pick">팀 인원 (나머지는 컴퓨터 강아지)</p>
+          <p class="pick">혼자 하기 (나머지는 컴퓨터 강아지)</p>
           <div class="modes">
             <button data-size="2" type="button">2 : 2</button>
             <button data-size="3" type="button" class="primary">3 : 3</button>
+          </div>
+          <p class="pick">친구와 하기 (빈자리는 컴퓨터 강아지)</p>
+          <div class="modes online">
+            <button data-room="2" type="button">방 만들기 2 : 2</button>
+            <button data-room="3" type="button">방 만들기 3 : 3</button>
+          </div>
+          <div class="code-row">
+            <input id="room-code" maxlength="6" placeholder="초대코드 6자리" autocomplete="off" aria-label="초대코드">
+            <button id="room-join" type="button">들어가기</button>
+          </div>
+          <p id="online-note" class="note"></p>
+          <p class="pick">열린 방 <button id="room-refresh" type="button" class="small">새로고침</button></p>
+          <ul id="room-list" class="room-list"></ul>
+        </div>
+      </div>
+
+      <div id="lobby" class="overlay hidden">
+        <div class="card wide">
+          <h2>대기실</h2>
+          <p class="lead">초대코드 <b id="lobby-code" class="code"></b> <button id="lobby-copy" type="button" class="small">초대 링크 복사</button></p>
+          <div class="teams">
+            <div class="team red"><h3>빨강 팀</h3><ol id="team-red"></ol></div>
+            <div class="team blue"><h3>파랑 팀</h3><ol id="team-blue"></ol></div>
+          </div>
+          <p id="lobby-note" class="note"></p>
+          <div class="modes">
+            <button id="lobby-team" type="button">팀 바꾸기</button>
+            <button id="lobby-ready" type="button" class="primary">준비</button>
+            <button id="lobby-start" type="button" class="primary">시작</button>
+            <button id="lobby-leave" type="button">나가기</button>
           </div>
         </div>
       </div>
@@ -41,6 +71,7 @@
             <button id="again" type="button" class="primary">한 판 더</button>
             <button id="to-menu" type="button">처음으로</button>
           </div>
+          <p id="result-wait" class="note"></p>
         </div>
       </div>
     </div>
@@ -50,6 +81,14 @@
       <span class="hint">방향키·WASD로 이동, 스페이스로 대시</span>
       <button id="sound" type="button" class="sound"></button>
     </div>
+
+    <section id="chat" class="chat" aria-label="친구와 채팅" hidden>
+      <ol id="chat-log" class="chat-log" aria-live="polite"></ol>
+      <div class="chat-row">
+        <input id="chat-input" maxlength="200" placeholder="친구에게 한마디 (Enter로 보내기)" autocomplete="off" aria-label="채팅 입력">
+        <button id="chat-send" type="button">보내기</button>
+      </div>
+    </section>
   </main>
   <script type="module" src="./src/main.ts"></script>
 </body>

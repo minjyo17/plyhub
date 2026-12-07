@@ -17,6 +17,14 @@ const platformOrigin = params.get('platformOrigin') ?? '';
 /** 초대 링크로 열렸을 때 포털이 넘겨 준 방 코드 (없으면 빈 문자열). */
 export const inviteCode = params.get('room') ?? '';
 
+/** 친구에게 보낼 초대 링크 (포털 /play/:gameId?room=코드) */
+export function inviteLink(gameId: string, code: string): string {
+  if (!ALLOWED_PLATFORMS.has(platformOrigin)) return '';
+  const url = new URL(`/play/${encodeURIComponent(gameId)}`, platformOrigin);
+  url.searchParams.set('room', code);
+  return url.href;
+}
+
 export const createInviteRoom = params.get('createRoom') === '1';
 
 let sdk: PlayHub | null = null;
