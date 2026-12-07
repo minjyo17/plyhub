@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 import { connectPlayHub, type PlayHub, type Room } from '@playhub/game-sdk'
 import { CATEGORIES, type Scorecard } from './rules.ts'
+import { setupChat } from './chat.ts'
 export interface MatchPlayer {userId:string;displayName:string;connected:boolean;ready:boolean;scores:Scorecard;total:number;forfeited:boolean;reconnectUntil:number}
 export interface MatchSnapshot {rankingStatus?:string;code:string;host:string;phase:'lobby'|'playing'|'finished';revision:number;players:MatchPlayer[];dice:number[];held:boolean[];rolls:number;turnUserId:string;deadline:number;serverTime:number;reason:string}
 const escape = (text: string) => text.replace(/[&<>"']/g, value => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[value]!))
@@ -8,9 +9,10 @@ const origins = new Set(['http://localhost:3317','http://127.0.0.1:3317','http:/
 export function setupMultiplayer(update: () => void, receive: (state: MatchSnapshot, userId: string) => void) {
   const root = document.createElement('section'); root.className='multiplayer';root.setAttribute('aria-label','플레이 모드와 멀티플레이 대기실')
   document.querySelector('.game-layout')!.before(root)
-  root.innerHTML=`<div class="mode-tabs"><button id="solo-mode" class="active">혼자 연습</button><button id="multi-mode">함께 플레이 <small>2–4명</small></button></div><div id="multi-panel" hidden><div class="multi-heading"><div><span class="eyebrow">LUCK IS BETTER TOGETHER</span><h2 id="multi-title">친구들과 운을 겨뤄보세요.</h2></div><button id="leave-match" class="quiet-button" hidden>방 나가기</button></div><p id="multi-message" role="status"></p><div id="room-entry"><button id="create-match" class="primary-button">새 방 만들기</button><form id="join-form"><label for="room-code">방 코드</label><div><input id="room-code" maxlength="6" pattern="[A-Za-z2-9]{6}" autocomplete="off" placeholder="ABC234" aria-label="방 코드 6자리" required/><button class="secondary-button" id="join-match">입장하기</button></div></form></div><div id="match-members"></div><div id="match-controls"><button id="ready-match" class="ready-button" aria-pressed="false" hidden>준비하기</button><button id="start-match" class="primary-button" hidden>게임 시작</button><button id="reconnect-match" class="secondary-button" hidden>다시 연결</button></div><p class="multi-policy">턴당 90초 · 연속 2회 시간 초과 시 기권 · 연결이 끊기면 60초 안에 재접속</p></div>`
+  root.innerHTML=`<div class="mode-tabs"><button id="solo-mode" class="active">혼자 연습</button><button id="multi-mode">함께 플레이 <small>2–4명</small></button></div><div id="multi-panel" hidden><div class="multi-heading"><div><span class="eyebrow">LUCK IS BETTER TOGETHER</span><h2 id="multi-title">친구들과 운을 겨뤄보세요.</h2></div><button id="leave-match" class="quiet-button" hidden>방 나가기</button></div><p id="multi-message" role="status"></p><div id="room-entry"><button id="create-match" class="primary-button">새 방 만들기</button><form id="join-form"><label for="room-code">방 코드</label><div><input id="room-code" maxlength="6" pattern="[A-Za-z2-9]{6}" autocomplete="off" placeholder="ABC234" aria-label="방 코드 6자리" required/><button class="secondary-button" id="join-match">입장하기</button></div></form></div><div id="match-members"></div><div id="match-controls"><button id="ready-match" class="ready-button" aria-pressed="false" hidden>준비하기</button><button id="start-match" class="primary-button" hidden>게임 시작</button><button id="reconnect-match" class="secondary-button" hidden>다시 연결</button></div><section id="chat" class="match-chat" aria-label="방 채팅" hidden><ol id="chat-log" class="chat-log" aria-live="polite"></ol><div class="chat-row"><input id="chat-input" maxlength="200" placeholder="방 친구에게 한마디 (Enter)" autocomplete="off" aria-label="채팅 입력"/><button id="chat-send" type="button" class="secondary-button">보내기</button></div></section><p class="multi-policy">턴당 90초 · 연속 2회 시간 초과 시 기권 · 연결이 끊기면 60초 안에 재접속</p></div>`
   const modal = document.createElement('dialog');modal.id='leave-match-dialog';modal.setAttribute('aria-labelledby','leave-match-title');modal.innerHTML='<h2 id="leave-match-title">게임에서 나갈까요?</h2><p>진행 중에 나가면 기권 처리됩니다.</p><div class="dialog-actions"><button id="keep-playing" class="secondary-button">계속 플레이</button><button id="abandon-match" class="primary-button">기권하고 나가기</button></div>';document.body.append(modal)
   const el = <T extends HTMLElement = HTMLElement>(id:string)=>document.getElementById(id)! as T
+  let chat:ReturnType<typeof setupChat>|null=null
   let sdk:PlayHub|null=null,room:Room|null=null,snapshot:MatchSnapshot|null=null,active=false,busy=false,connected=false,joining=false,roomCode='',retries=0,offset=0,epoch=0
   let settle: ((success:boolean)=>void) | undefined
   let retry:ReturnType<typeof setTimeout>|undefined,ack:ReturnType<typeof setTimeout>|undefined
@@ -48,7 +50,7 @@ export function setupMultiplayer(update: () => void, receive: (state: MatchSnaps
     }
     update();updateClock()
   }
-  function stopRoom() {epoch++;settle?.(false);settle=undefined;clearTimeout(retry);clearTimeout(ack);const old=room;room=null;void old?.leave().catch(()=>{});joining=false;busy=false;connected=false;roomCode='';snapshot=null;retries=0;remember('');show()}
+  function stopRoom() {chat?.close();epoch++;settle?.(false);settle=undefined;clearTimeout(retry);clearTimeout(ack);const old=room;room=null;void old?.leave().catch(()=>{});joining=false;busy=false;connected=false;roomCode='';snapshot=null;retries=0;remember('');show()}
   function retryJoin() {if(!roomCode||joining||retries>=8)return;clearTimeout(retry);retry=setTimeout(()=>{void enter(roomCode,false)},Math.min(1000*2**retries++,8000))}
   async function enter(code:string,create:boolean) {
     if(!sdk||joining)return
@@ -56,7 +58,7 @@ export function setupMultiplayer(update: () => void, receive: (state: MatchSnaps
     try {
       const next=await sdk.joinRoom(code,{create})
       if(ticket!==epoch){void next.leave();return}
-      room=next;roomCode=code;connected=true;joining=false;busy=false;remember(code)
+      room=next;roomCode=code;connected=true;joining=false;busy=false;remember(code);void chat?.open(code)
       next.onMessage((data,from)=>{
         if(ticket!==epoch||from.userId!=='server'||!data||typeof data!=='object')return
         const packet=data as {type?:string;state?:MatchSnapshot;message?:string}
@@ -102,7 +104,7 @@ export function setupMultiplayer(update: () => void, receive: (state: MatchSnaps
   const clockInterval=setInterval(updateClock,1000)
   if(embedded) {
     active=params.get('mode')==='multi'||params.has('room')||params.get('createRoom')==='1'
-    void connectPlayHub({platformOrigin:origin}).then(value=>{sdk=value;let saved='';try{saved=sessionStorage.getItem(storageKey())||''}catch{};show();const invited=params.get('room')||'';if(/^[A-Z2-9]{6}$/.test(invited)){active=true;void enter(invited,false)}else if(saved){active=true;void enter(saved,false)}else if(params.get('createRoom')==='1'){active=true;createRoom()}else note('방을 만들거나 전달받은 코드로 입장하세요.')},()=>{note('포털 연결을 확인해 주세요.');show()})
+    void connectPlayHub({platformOrigin:origin}).then(value=>{sdk=value;chat=setupChat(value);let saved='';try{saved=sessionStorage.getItem(storageKey())||''}catch{};show();const invited=params.get('room')||'';if(/^[A-Z2-9]{6}$/.test(invited)){active=true;void enter(invited,false)}else if(saved){active=true;void enter(saved,false)}else if(params.get('createRoom')==='1'){active=true;createRoom()}else note('방을 만들거나 전달받은 코드로 입장하세요.')},()=>{note('포털 연결을 확인해 주세요.');show()})
     const report=()=>window.parent.postMessage({channel:'playhub.frame.v1',type:'resize',height:Math.ceil(document.querySelector('.shell')!.getBoundingClientRect().height)},origin)
     new ResizeObserver(report).observe(document.querySelector('.shell')!);report()
   }

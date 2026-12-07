@@ -3,6 +3,7 @@
 import type { Lobby, LobbyState, PlayHub, StartInfo } from '@playhub/game-sdk';
 import { ATTACK, W, type Game } from './game.ts';
 import { BOARD_SEND_MS, aliveOf, encodeBoard, outcome, parseNet, pickTarget } from './net.ts';
+import { setupChat } from './chat.ts';
 
 /** main.ts가 넘겨주는 판 조작 */
 export type Hooks = {
@@ -46,6 +47,7 @@ export function setupOnline(sdk: PlayHub, platformOrigin: string, hooks: Hooks) 
   let lobby: Lobby | null = null;
   let match: Match | null = null;
   const me = sdk.user.userId;
+  const chat = setupChat(sdk);
 
   const setView = (v: View) => {
     app.dataset.view = v;
@@ -128,6 +130,7 @@ export function setupOnline(sdk: PlayHub, platformOrigin: string, hooks: Hooks) 
     l.onMessage((data, from) => lobby === l && onNet(data, from.userId));
     l.onClose(() => {
       if (lobby !== l) return;
+      chat.close();
       lobby = null;
       match = null;
       hooks.begin(null);
@@ -135,6 +138,7 @@ export function setupOnline(sdk: PlayHub, platformOrigin: string, hooks: Hooks) 
     });
     setView('lobby');
     renderLobby(l.state);
+    void chat.open(l.state.code);
   }
 
   function renderLobby(s: LobbyState) {

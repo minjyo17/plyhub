@@ -87,6 +87,14 @@
       <button data-key="drop" aria-label="바닥까지 내리기">⤓</button>
     </div>
 
+    <section id="chat" class="chat" aria-label="방 채팅" hidden>
+      <ol id="chat-log" class="chat-log" aria-live="polite"></ol>
+      <div class="chat-row">
+        <input id="chat-input" maxlength="200" placeholder="방 친구에게 한마디 (Enter)" autocomplete="off" aria-label="채팅 입력">
+        <button id="chat-send" type="button">보내기</button>
+      </div>
+    </section>
+
     <footer class="help">
       <span>←→ 이동 · ↑/X 회전 · Z 반대 회전 · ↓ 내리기 · Space 바로 내리기 · P 일시정지</span>
       <span class="help-buttons">
