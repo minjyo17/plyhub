@@ -73,7 +73,8 @@
 .creator-banner h2 { font-size:22px; margin-top:9px; }
 .creator-banner p { color:#849175; font-size:12px; margin-top:8px; }
 .creator-banner .hub-button { font-size:12px; }
-.hub-footer { display:flex; justify-content:space-between; align-items:center; gap:20px; max-width:1160px; margin:0 auto; padding:30px 0 40px; border-top:1px solid #e1e5d9; }
+/* 푸터는 콘텐츠 칸(사이드바 왼쪽) 안에서 페이지 본문(최대 1240px, 좌우 40px)과 같은 폭으로 맞춘다 */
+.hub-footer { display:flex; justify-content:space-between; align-items:center; gap:20px; width:calc(100% - 80px); max-width:1160px; margin:0 auto; padding:30px 0 40px; border-top:1px solid #e1e5d9; }
 .footer-brand { color:#5a6851; font-size:22px; font-weight:800; letter-spacing:-1px; text-decoration:none; }
 .hub-footer p { font-size:8px; color:#99a18d; letter-spacing:1.3px; margin-top:8px; }
 .hub-footer nav { display:flex; gap:23px; flex-wrap:wrap; }
@@ -156,7 +157,7 @@
   .creator-banner { margin-top:32px; flex-direction:column; align-items:flex-start; padding:26px; gap:20px; }
   .creator-banner h2 { font-size:20px; }
   .creator-banner p { font-size:11px; }
-  .hub-footer { margin:0 20px; padding:28px 0; flex-direction:column; align-items:flex-start; gap:22px; }
+  .hub-footer { width:calc(100% - 40px); margin:0 auto; padding:28px 0; flex-direction:column; align-items:flex-start; gap:22px; }
   .hub-footer nav { gap:18px; }
   .game-detail-hero, .detail-columns { grid-template-columns:1fr; gap:25px; }
   .detail-summary h1 { font-size:35px; }

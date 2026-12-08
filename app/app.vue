@@ -19,8 +19,7 @@ const receivedRequestCount = computed(() => user.value?.googleLinked ? relations
     </header>
     <div v-if="error && !user && ready" class="auth-banner" role="status">{{ error }}</div>
     <div v-if="notice && ready" class="auth-banner" role="status">{{ notice }}</div>
-    <div class="portal-layout"><div class="portal-content"><NuxtPage /></div><SocialSidebar /></div>
-    <footer class="hub-footer"><div><NuxtLink class="footer-brand" to="/">playhub.</NuxtLink><p>A LITTLE BREAK. A LITTLE PLAY.</p></div><nav aria-label="개발자 문서"><NuxtLink to="/guide">게임 개발 가이드 ↗</NuxtLink><NuxtLink to="/sdk">SDK 설계</NuxtLink><NuxtLink to="/dev/test">연동 테스트</NuxtLink></nav></footer>
+    <div class="portal-layout"><div class="portal-content"><NuxtPage /><footer class="hub-footer"><div><NuxtLink class="footer-brand" to="/">playhub.</NuxtLink><p>A LITTLE BREAK. A LITTLE PLAY.</p></div><nav aria-label="개발자 문서"><NuxtLink to="/guide">게임 개발 가이드 ↗</NuxtLink><NuxtLink to="/sdk">SDK 설계</NuxtLink><NuxtLink to="/dev/test">연동 테스트</NuxtLink></nav></footer></div><SocialSidebar /></div>
     <LoginDialog />
     <FriendsDialog />
     <NuxtRouteAnnouncer />
