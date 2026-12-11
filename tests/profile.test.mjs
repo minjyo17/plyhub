@@ -27,11 +27,12 @@ test('nickname updates preserve identity, Google name and scores, and survive a 
 })
 test('invalid nickname is rejected before any backend mutation',async()=>{
   const sdk=await loggedIn()
-  for(const value of ['', 'a', 'a'.repeat(21), 'name space', '<script>', '🙂🙂', '가\n나']) {
+  for(const value of ['', 'a', 'a'.repeat(13), 'name space', '<script>', '🙂🙂', '가\n나']) {
     await assert.rejects(sdk.updateNickname(value),e=>e.code==='INVALID_NICKNAME')
   }
   assert.equal(Client.prototype.updateAccount.mock.callCount(),0)
   assert.equal(validateNickname('한글_12'),'한글_12')
+  assert.equal(validateNickname('가'.repeat(12)), '가'.repeat(12))
 })
 test('duplicate nickname keeps the old profile and explains the conflict',async()=>{
   mock.method(Client.prototype,'updateAccount',async()=>{throw new Response(JSON.stringify({code:3,message:'rpc error: code = AlreadyExists desc = Username is already in use.'}),{status:400})})
@@ -72,10 +73,22 @@ test('a rename completing after logout cannot restore a stale user',async()=>{
 test('server hook rejects invalid public names even without portal validation',()=>{
   const context=vm.createContext({})
   vm.runInContext(ts.transpileModule(readFileSync(new URL('../infra/nakama/src/profile.ts',import.meta.url),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES5,module:ts.ModuleKind.None}}).outputText,context)
-  for(const username of ['', 'a', 'a'.repeat(21), 'with space', '<script>', '가\n나', '이름\n']) {
+  for(const username of ['', 'a', 'a'.repeat(13), 'with space', '<script>', '가\n나', '이름\n']) {
     assert.throws(()=>context.beforePlayHubUpdateAccount({},null,null,{username}),e=>e.code===3)
   }
   for(const request of [{username:'새이름_1'},{displayName:'Private Name'}]) {
     assert.equal(context.beforePlayHubUpdateAccount({},null,null,request),request)
   }
+})
+
+test('legacy migration refreshes the session username before starting sockets', async()=>{
+  const legacySession={...session,username:'guest_0182f8ac83ff4225'}
+  mock.method(Client.prototype,'authenticateDevice',async()=>legacySession)
+  name='졸린수달_123456'
+  const refresh=mock.method(Client.prototype,'sessionRefresh',async()=>({...legacySession,token:'fresh',username:'misdecoded-utf8-name'}))
+  const sdk=await loggedIn()
+  assert.equal((await sdk.getProfile()).displayName,name)
+  assert.equal(refresh.mock.callCount(),1)
+  assert.equal(legacySession.token,'fresh')
+  assert.equal(legacySession.username,name)
 })

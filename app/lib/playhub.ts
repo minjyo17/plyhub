@@ -61,13 +61,15 @@ const LEADERBOARDS: Record<string, string> = {
 }
 export const MAX_SCORE = 1_000_000_000
 
+export const MAX_NICKNAME_LENGTH = 12
+
 export function validateNickname(value: string): string {
   const nickname = value.trim().normalize('NFC')
-  if (!/^[a-zA-Z0-9_가-힣]{2,20}$/.test(nickname)) {
-    throw new AuthError('INVALID_NICKNAME', '닉네임은 한글, 영문, 숫자, 밑줄(_)로 2~20자 입력해 주세요.')
+  if (!/^[a-zA-Z0-9_가-힣]{2,12}$/.test(nickname)) {
+    throw new AuthError('INVALID_NICKNAME', '닉네임은 한글, 영문, 숫자, 밑줄(_)로 2~12자 입력해 주세요.')
   }
-  // 욕설은 음식 이름으로 바꿔서 저장한다. 바꾼 뒤에도 20자 규칙을 지킨다.
-  return Array.from(filterProfanity(nickname)).slice(0, 20).join('')
+  // 욕설은 음식 이름으로 바꿔서 저장한다. 바꾼 뒤에도 12자 규칙을 지킨다.
+  return Array.from(filterProfanity(nickname)).slice(0, MAX_NICKNAME_LENGTH).join('')
 }
 
 export function validateScore(score: number) {
@@ -175,9 +177,20 @@ export function createPlayHubSdk(options: ConnectionOptions, storage: GuestStora
     return deviceId
   }
   async function profile(active: Session, authMethod: 'device' | 'google'): Promise<PlayHubUser> {
+    const expected = revision
     const account = await client.getAccount(active)
+    current(expected)
     if (!active.user_id || account.user?.id !== active.user_id) throw new AuthError('ACCOUNT_MISMATCH', '계정 정보를 확인하지 못했습니다. 다시 로그인해 주세요.')
     const displayName = account.user.username || active.username || '플레이어'
+    // Legacy device accounts are renamed by GetAccount on the server. Refresh
+    // the token once so subsequent sockets/chat also use the persisted name.
+    if (/^guest_[0-9a-f]{16}$/i.test(active.username || '') && active.username !== displayName && active.refresh_token) {
+      const refreshed = await client.sessionRefresh(active)
+      current(expected)
+      if (refreshed.user_id !== active.user_id) throw new AuthError('ACCOUNT_MISMATCH', '계정 정보를 확인하지 못했습니다.')
+      Object.assign(active, refreshed, { username: displayName })
+      if (session === active && !restoring) persist()
+    }
     // Account name is for the portal header; games and rankings keep the public username.
     const profileName = account.user.display_name?.trim() || displayName
     return { userId: active.user_id, displayName, profileName, googleLinked: Boolean(account.user.google_id), authMethod }
@@ -380,7 +393,7 @@ export function createPlayHubSdk(options: ConnectionOptions, storage: GuestStora
           } catch { /* Fall through to the generic validation message. */ }
         }
         if (taken) throw new AuthError('NICKNAME_TAKEN', '이미 사용 중인 닉네임입니다. 다른 이름을 입력해 주세요.')
-        if (statusOf(error) === 400) throw new AuthError('INVALID_NICKNAME', '닉네임은 한글, 영문, 숫자, 밑줄(_)로 2~20자 입력해 주세요.')
+        if (statusOf(error) === 400) throw new AuthError('INVALID_NICKNAME', '닉네임은 한글, 영문, 숫자, 밑줄(_)로 2~12자 입력해 주세요.')
         throw error
       }
       // Only a confirmed account response updates the portal. Never rewrite scores on rename.

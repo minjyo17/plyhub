@@ -35,7 +35,7 @@ const disabled = computed(() => !!pendingUser.value || !relationshipsReady.value
         <ul v-if="connected" class="online-list" aria-label="현재 접속한 플레이어">
           <li v-for="player in players" :key="player.userId">
             <span class="online-avatar" aria-hidden="true">{{ player.displayName.slice(0, 1) }}</span>
-            <div class="online-person"><strong>{{ player.displayName }}</strong><small>{{ player.game ? `${findGame(player.game)?.title} 플레이 중` : '포털 둘러보는 중' }}</small></div>
+            <div class="online-person"><strong :title="player.displayName">{{ player.displayName }}</strong><small>{{ player.game ? `${findGame(player.game)?.title} 플레이 중` : '포털 둘러보는 중' }}</small></div>
             <span v-if="relationLabel(player)" class="relation-badge" :class="{ friend: relation(player) === 0 }">{{ relationLabel(player) }}</span>
             <div v-if="user.googleLinked && player.googleLinked && player.userId !== user.userId && relationshipsReady && (relation(player) === undefined || relation(player) === 1)" class="online-actions">
               <button v-if="relation(player) === undefined" :disabled="disabled" @click="changeFriend('add', player.userId, '친구 신청을 보냈습니다.')">친구 신청</button>
@@ -67,9 +67,9 @@ const disabled = computed(() => !!pendingUser.value || !relationshipsReady.value
 .online-list { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; list-style:none; padding:0; margin:20px 0 0; max-height:250px; overflow:auto; }
 .online-list li { display:flex; align-items:center; flex-wrap:wrap; gap:10px; border:1px solid #e6ebdd; padding:14px; border-radius:12px; }
 .online-avatar { display:grid; place-items:center; width:36px; height:36px; border-radius:10px; background:#edf3df; flex-shrink:0; font-weight:750; }
-.online-person { flex:1; min-width:100px; }
-.online-person strong { display:block; font-size:13px; overflow-wrap:anywhere; }
-.online-person small { display:block; color:#69755f; margin-top:5px; font-size:11px; }
+.online-person { flex:1 1 0; min-width:0; }
+.online-person strong { display:block; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.online-person small { display:block; color:#69755f; margin-top:5px; font-size:11px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .relation-badge { font-size:10px; padding:4px 7px; border-radius:5px; color:#657358; background:#f0f3eb; }
 .relation-badge.friend { color:#375423; background:#e4f3cc; }
 .online-actions { display:flex; gap:5px; }

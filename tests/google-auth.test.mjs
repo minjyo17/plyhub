@@ -13,6 +13,7 @@ const hooks = {}
 context.InitModule({}, { info() {} }, nk, {
   registerRtAfter() {}, registerMatch() {},registerRpc() {},
   registerBeforeUpdateAccount() {},
+  registerBeforeAuthenticateDevice() {}, registerBeforeGetAccount() {},
   registerBeforeListFriends() {}, registerBeforeAddFriends() {}, registerBeforeDeleteFriends() {},
   registerBeforeBlockFriends() {}, registerBeforeListFriendsOfFriends() {},
   registerBeforeImportFacebookFriends() {}, registerBeforeImportSteamFriends() {},

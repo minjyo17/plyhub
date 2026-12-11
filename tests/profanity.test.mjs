@@ -39,5 +39,5 @@ test('nicknames with profanity are saved with a food name instead', () => {
   assert.ok(isFood(validateNickname('씨발')))
   assert.match(validateNickname('씨발왕자'), /^\S+왕자$/)
   assert.equal(validateNickname('콩이아빠'), '콩이아빠')
-  assert.ok(Array.from(validateNickname('병신병신병신병신병신병신병신병신병신병신')).length <= 20)
+  assert.ok(Array.from(validateNickname('병신병신병신병신병신병신')).length <= 12)
 })

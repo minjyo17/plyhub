@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { validateNickname } from '~/lib/playhub'
+import { MAX_NICKNAME_LENGTH, validateNickname } from '~/lib/playhub'
 useHead({ title: '내 프로필 · PlayHub' })
 const { user, ready, busy, error, errorCode, openLogin, updateNickname, refreshProfile, clearError } = usePlayHub()
 const nickname = ref('')
@@ -40,8 +40,8 @@ async function save() {
       <form class="profile-card" :aria-busy="busy" @submit.prevent="save">
         <h2>공개 닉네임</h2>
         <label for="nickname">닉네임</label>
-        <input id="nickname" v-model="nickname" name="nickname" type="text" autocomplete="nickname" :disabled="busy" :aria-invalid="!!validation || errorCode === 'NICKNAME_TAKEN' || errorCode === 'INVALID_NICKNAME'" aria-describedby="nickname-help nickname-feedback" @input="edit">
-        <p id="nickname-help" class="profile-help">2~20자 · 한글, 영문, 숫자, 밑줄(_)을 사용할 수 있어요. 이미 사용 중인 닉네임은 선택할 수 없습니다.</p>
+        <input id="nickname" v-model="nickname" name="nickname" type="text" autocomplete="nickname" :maxlength="MAX_NICKNAME_LENGTH" :disabled="busy" :aria-invalid="!!validation || errorCode === 'NICKNAME_TAKEN' || errorCode === 'INVALID_NICKNAME'" aria-describedby="nickname-help nickname-feedback" @input="edit">
+        <p id="nickname-help" class="profile-help">2~12자 · 한글, 영문, 숫자, 밑줄(_)을 사용할 수 있어요. 이미 사용 중인 닉네임은 선택할 수 없습니다.</p>
         <div id="nickname-feedback" aria-live="polite">
           <p v-if="validation || error" class="feedback error">{{ validation || error }}</p>
           <p v-else-if="saved" class="profile-success">새 닉네임을 저장했어요. 기존 점수와 순위는 그대로 유지됩니다.</p>

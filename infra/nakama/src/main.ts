@@ -7,6 +7,8 @@ const InitModule: nkruntime.InitModule = function (_ctx, logger, nk, _initialize
   _initializer.registerBeforeAuthenticateGoogle(beforePlayHubGoogleLogin);
   _initializer.registerBeforeLinkGoogle(beforePlayHubGoogleLink);
   _initializer.registerBeforeUpdateAccount(beforePlayHubUpdateAccount);
+  _initializer.registerBeforeAuthenticateDevice(beforePlayHubDeviceLogin);
+  _initializer.registerBeforeGetAccount(beforePlayHubGetAccount);
   // Registration must be directly in InitModule for Nakama's static hook discovery.
   _initializer.registerBeforeListFriends(beforePlayHubListFriends);
   _initializer.registerBeforeAddFriends(beforePlayHubAddFriends);
