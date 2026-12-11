@@ -1,9 +1,12 @@
 <script setup lang="ts">
+import { onlineActions, type OnlineActionId } from '~/lib/online-actions'
 import { findGame } from '~/lib/games'
 import type { OnlinePlayer } from '~/lib/presence'
 const { user, ready, openLogin } = usePlayHub()
-const { players, relationships, connected, loading, relationshipsReady, presenceError, relationshipError, pendingUser, actionError, actionNotice, refreshPresence, changeFriend } = usePresence()
+const { players, relationships, connected, loading, relationshipsReady, presenceError, relationshipError, pendingUser, actionError, actionNotice, friendRooms, inviteLoadError, refreshPresence, changeFriend } = usePresence()
 const { openChat } = useDirectChats()
+const { openFriends } = useFriends()
+const { currentRoom, inviteBusy, inviteError, inviteNotice, joinFriend, sendInvite } = useGameInvites()
 const relations = computed(() => new Map(relationships.value.map(entry => [entry.userId, entry.state])))
 function relation(player: OnlinePlayer) { return relations.value.get(player.userId) }
 function relationLabel(player: OnlinePlayer) {
@@ -14,7 +17,25 @@ function relationLabel(player: OnlinePlayer) {
   if (!relationshipsReady.value) return '관계 확인 필요'
   return relation(player) === 0 ? '친구' : relation(player) === 1 ? '신청 보냄' : relation(player) === 2 ? '받은 신청' : relation(player) === 3 ? '차단됨' : ''
 }
-const disabled = computed(() => !!pendingUser.value || !relationshipsReady.value)
+function actions(player: OnlinePlayer) {
+  return onlineActions({ me: user.value, player, relationship: relation(player), relationshipsReady: relationshipsReady.value,
+    pending: !!pendingUser.value, inviteBusy: inviteBusy.value, inviteLoadError: inviteLoadError.value,
+    currentRoom: currentRoom.value, friendRoom: friendRooms.value.find(room => room.hostId === player.userId) })
+}
+function selectAction(player: OnlinePlayer, id: OnlineActionId) {
+  // Recheck fresh state: relationships or room availability may change while a menu is open.
+  const item = actions(player).find(action => action.id === id)
+  if (!item || item.disabled) return
+  if (id === 'chat') void openChat(player)
+  else if (id === 'add') void changeFriend('add', player.userId, '친구 신청을 보냈습니다.')
+  else if (id === 'cancel') void changeFriend('delete', player.userId, '친구 신청을 취소했습니다.')
+  else if (id === 'requests') openFriends(player, 2)
+  else if (id === 'invite') void sendInvite(player.userId)
+  else {
+    const room = friendRooms.value.find(room => room.hostId === player.userId)
+    if (room) void joinFriend(room)
+  }
+}
 </script>
 
 <template>
@@ -31,18 +52,14 @@ const disabled = computed(() => !!pendingUser.value || !relationshipsReady.value
         <p v-if="presenceError" class="online-error" role="status">{{ presenceError }}</p>
         <p v-if="relationshipError" class="online-error" role="status">{{ relationshipError }}</p>
         <p v-if="actionError" class="online-error" role="alert">{{ actionError }}</p>
+        <p v-if="inviteError" class="online-error" role="alert">{{ inviteError }}</p>
+        <p v-if="inviteNotice" class="online-notice" role="status">{{ inviteNotice }}</p>
         <p v-if="actionNotice" class="online-notice" role="status">{{ actionNotice }}</p>
         <p v-if="!connected && !presenceError" class="online-copy" role="status">접속자 목록에 연결하고 있어요…</p>
         <ul v-if="connected" class="online-list" aria-label="현재 접속한 플레이어">
           <li v-for="player in players" :key="player.userId">
-            <span class="online-avatar" aria-hidden="true">{{ player.displayName.slice(0, 1) }}</span>
-            <div class="online-person"><strong :title="player.displayName">{{ player.displayName }}</strong><small>{{ player.game ? `${findGame(player.game)?.title} 플레이 중` : '포털 둘러보는 중' }}</small></div>
-            <button v-if="player.userId !== user.userId && relation(player) !== 3" class="online-chat" :aria-label="`${player.displayName}님과 채팅하기`" @click="openChat(player)">채팅</button>
-            <span v-if="relationLabel(player)" class="relation-badge" :class="{ friend: relation(player) === 0 }">{{ relationLabel(player) }}</span>
-            <div v-if="user.googleLinked && player.googleLinked && player.userId !== user.userId && relationshipsReady && (relation(player) === undefined || relation(player) === 1)" class="online-actions">
-              <button v-if="relation(player) === undefined" :disabled="disabled" @click="changeFriend('add', player.userId, '친구 신청을 보냈습니다.')">친구 신청</button>
-              <button v-else-if="relation(player) === 1" class="quiet" :disabled="disabled" @click="changeFriend('delete', player.userId, '친구 신청을 취소했습니다.')">취소</button>
-            </div>
+            <div class="online-person"><strong :title="player.displayName">{{ player.displayName }}</strong><small>{{ player.game ? `${findGame(player.game)?.title} 플레이 중` : '포털 둘러보는 중' }}</small><span v-if="relationLabel(player)" class="relation-badge" :class="{ friend: relation(player) === 0 }">{{ relationLabel(player) }}</span></div>
+            <OnlinePlayerMenu v-if="actions(player).length" :name="player.displayName" :actions="actions(player)" @select="selectAction(player, $event)" />
           </li>
         </ul>
         <div class="online-foot"><p>포털 접속자 기준 · 같은 계정의 여러 탭은 한 명으로 표시해요.</p></div>
@@ -67,17 +84,12 @@ const disabled = computed(() => !!pendingUser.value || !relationshipsReady.value
 .online-gate .hub-button { font-size:12px; flex-shrink:0; }
 .online-copy { margin:16px 0 0; line-height:1.8; }
 .online-list { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; list-style:none; padding:0; margin:20px 0 0; max-height:250px; overflow:auto; }
-.online-list li { display:flex; align-items:center; flex-wrap:wrap; gap:10px; border:1px solid #e6ebdd; padding:14px; border-radius:12px; }
-.online-avatar { display:grid; place-items:center; width:36px; height:36px; border-radius:10px; background:#edf3df; flex-shrink:0; font-weight:750; }
+.online-list li { display:flex; align-items:center; gap:8px; border:1px solid #e6ebdd; padding:14px; border-radius:12px; }
 .online-person { flex:1 1 0; min-width:0; }
 .online-person strong { display:block; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .online-person small { display:block; color:#69755f; margin-top:5px; font-size:11px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.relation-badge { font-size:10px; padding:4px 7px; border-radius:5px; color:#657358; background:#f0f3eb; }
+.relation-badge { display:inline-block; margin-top:6px; font-size:10px; padding:4px 7px; border-radius:5px; color:#657358; background:#f0f3eb; }
 .relation-badge.friend { color:#375423; background:#e4f3cc; }
-.online-actions { display:flex; gap:5px; }
-.online-actions button { padding:9px 10px; border:0; border-radius:7px; background:#273d2b; color:white; cursor:pointer; font-size:11px; }
-.online-actions button.quiet { background:#f0f3eb; color:#4b5d3d; }
-.online-chat { border:1px solid #dce6ce; background:#f4f7ee; color:#486036; border-radius:7px; padding:7px 9px; font-size:11px; cursor:pointer; }
 .online-foot { display:flex; flex-direction:column; align-items:flex-start; gap:4px; margin-top:14px; }
 .online-foot p { font-size:10px; color:#737e6b; }
 .online-foot button { white-space:nowrap; }
