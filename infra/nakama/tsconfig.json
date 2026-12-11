@@ -15,6 +15,7 @@
     "src/google-auth.ts",
     "src/profile.ts",
     "src/friends.ts",
+    "src/direct-chat.ts",
     "src/invites.ts",
     "src/yacht.ts",
     "src/lobby.ts",

@@ -19,6 +19,10 @@ const InitModule: nkruntime.InitModule = function (_ctx, logger, nk, _initialize
   _initializer.registerBeforeImportSteamFriends(denyPlayHubFriendImport);
   _initializer.registerRtAfter('MatchCreate', afterPlayHubRoomCreate);
   _initializer.registerRtAfter('MatchJoin', afterPlayHubRoomJoin);
+  _initializer.registerRtBefore('ChannelJoin', beforePlayHubDirectJoin);
+  _initializer.registerRtBefore('ChannelMessageSend', beforePlayHubDirectSend);
+  _initializer.registerRtAfter('ChannelMessageSend', afterPlayHubDirectSend);
+  _initializer.registerRpc('playhub_direct_chats', rpcPlayHubDirectChats);
   _initializer.registerRpc('playhub_invites', rpcPlayHubInvites);
   _initializer.registerRpc('playhub_yacht_room', rpcYachtRoom);
   _initializer.registerRpc('playhub_lobby', rpcLobby);

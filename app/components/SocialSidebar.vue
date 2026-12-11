@@ -3,6 +3,7 @@ import { findGame } from '~/lib/games'
 import { canInviteFromRoom } from '~/lib/invites'
 const { user, openLogin } = usePlayHub()
 const { openFriends } = useFriends()
+const { unread, openChat } = useDirectChats()
 const { relationships, statuses, connected, relationshipsReady, relationshipError, friendRooms, gameInvites, refreshPresence, loading } = usePresence()
 const { currentRoom, inviteBusy, inviteError, inviteNotice, sendInvite, joinFriend } = useGameInvites()
 const tab = useState<'online' | 'friends' | 'chats'>('social-sidebar-tab', () => 'online')
@@ -62,6 +63,7 @@ watch(() => user.value?.userId, () => { tab.value = 'online' })
           </svg>
         </span><span>{{ item.label }}</span>
         <span v-if="item.id === 'online' && gameInvites.length" class="social-badge" :aria-label="`게임 초대 ${gameInvites.length}개`">{{ gameInvites.length }}</span>
+        <span v-if="item.id === 'chats' && unread" class="social-badge" :aria-label="`읽지 않은 대화 ${unread}개`">{{ unread }}</span>
         <span v-if="item.id === 'friends' && requests" class="social-badge" :aria-label="`친구 신청 ${requests}개`">{{ requests }}</span>
       </button>
     </div>
@@ -76,19 +78,14 @@ watch(() => user.value?.userId, () => { tab.value = 'online' })
           <p v-if="inviteNotice" class="social-notice" role="status">{{ inviteNotice }}</p>
           <p v-if="canInvite" class="social-help">대기방을 만들었어요. 함께할 친구를 초대하세요.</p>
           <ul class="social-friends">
-            <li v-for="friend in friends" :key="friend.userId"><div class="friend-line"><span class="friend-avatar" :class="{live:connected && statuses[friend.userId]}" aria-hidden="true">{{ friend.displayName.slice(0,1) }}</span><button class="friend-profile" @click="openFriends(friend)"><strong>{{ friend.displayName }}</strong><small>{{ status(friend.userId) }}</small></button></div><div class="friend-buttons"><button v-if="canInvite" :disabled="inviteBusy" @click="sendInvite(friend.userId)">게임 초대</button><button v-if="roomFor(friend.userId)" class="join" :disabled="inviteBusy" @click="joinFriend(roomFor(friend.userId)!)">같이 하기 ↗</button></div></li>
+            <li v-for="friend in friends" :key="friend.userId"><div class="friend-line"><span class="friend-avatar" :class="{live:connected && statuses[friend.userId]}" aria-hidden="true">{{ friend.displayName.slice(0,1) }}</span><button class="friend-profile" @click="openFriends(friend)"><strong>{{ friend.displayName }}</strong><small>{{ status(friend.userId) }}</small></button></div><div class="friend-buttons"><button @click="openChat(friend)">채팅하기</button><button v-if="canInvite" :disabled="inviteBusy" @click="sendInvite(friend.userId)">게임 초대</button><button v-if="roomFor(friend.userId)" class="join" :disabled="inviteBusy" @click="joinFriend(roomFor(friend.userId)!)">같이 하기 ↗</button></div></li>
           </ul>
           <p v-if="!friends.length" class="social-empty">{{ !relationshipsReady ? '친구 목록을 확인하고 있어요.' : '아직 친구가 없어요. 현재 접속자에서 친구 신청을 보내 보세요.' }}</p>
           <p v-if="friendRooms.length" class="social-help">같이 하기를 누르면 현재 게임에서 나와 친구의 대기방으로 이동해요.</p>
           <button class="refresh" :disabled="loading" @click="refreshPresence()">{{ loading ? '확인 중…' : '새로고침' }}</button>
         </template>
       </section>
-      <section v-show="tab === 'chats'" id="social-panel-chats" class="social-section" role="tabpanel" aria-labelledby="social-tab-chats" tabindex="0">
-        <header><p class="eyebrow">KEEP IN TOUCH</p><h2>채팅 목록</h2></header>
-        <div v-if="currentRoom?.gameId === 'mungtari'" class="chat-room"><span class="chat-label">참여 중인 게임 방</span><strong>{{ findGame(currentRoom.gameId)?.title }}</strong><p>방 코드 {{ currentRoom.code }}</p><a href="#game-frame">게임 내 채팅으로 이동 ↗</a></div>
-        <div v-else class="social-empty"><span class="empty-symbol" aria-hidden="true">···</span><p>참여 중인 채팅방이 없어요.<br>멍타리 대전의 친구 방에서 대화할 수 있어요.</p></div>
-        <p class="social-help">친구 간 개인 채팅은 준비 중이에요. 현재는 게임 방 안의 채팅을 이용할 수 있어요.</p>
-      </section>
+      <section v-show="tab === 'chats'" id="social-panel-chats" class="direct-panel" role="tabpanel" aria-labelledby="social-tab-chats"><DirectChats /></section>
     </div>
   </aside>
 </template>
@@ -100,6 +97,7 @@ watch(() => user.value?.userId, () => { tab.value = 'online' })
 .social-rail button:hover:not([aria-selected=true]) { background:#e4ebda; color:#385433; }
 .rail-icon { display:grid; place-items:center; width:28px; height:28px; } .rail-icon svg { width:25px; height:25px; } .status-ring { stroke:#82a84b; } .social-rail button[aria-selected=true] .status-ring { stroke:#cbea8f; } .social-badge { position:absolute; top:4px; right:0; background:#bf513b; color:white; border-radius:20px; padding:2px 5px; font-size:10px; min-width:17px; }
 .social-panels { grid-column:1; grid-row:1; min-width:0; min-height:0; overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; }
+.direct-panel { height:100%; min-height:0; }
 .social-section { padding:24px 16px; } .eyebrow { font-size:9px; letter-spacing:1.6px; color:#71805c; } h2 { margin:9px 0 22px; font-size:19px; } h2 small { font-size:12px; color:#6e824e; margin-left:5px; }
 .social-empty { font-size:12px; color:#7a846e; line-height:1.9; text-align:center; padding:28px 4px; } .social-empty p { margin:16px 0; } .empty-symbol { display:inline-grid; place-items:center; min-width:58px; height:58px; padding:8px; border-radius:17px; background:#f0f4e8; color:#61734b; font-size:20px; font-weight:750; }
 .social-section button { cursor:pointer; } .social-empty button, .friend-buttons button { background:#2b412d; color:white; border:0; border-radius:8px; padding:10px 12px; font-size:11px; }

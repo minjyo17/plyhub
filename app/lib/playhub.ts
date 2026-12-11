@@ -1,3 +1,4 @@
+import { openDirectConnection, type DirectConversation } from './direct-chat.ts'
 import { openYachtRoom } from './yacht-room.ts'
 import { listLobbies, openLobby, type LobbyHandlers, type LobbyTarget } from './lobby.ts'
 import { Client, type LeaderboardRecord, type Presence, Session } from '@heroiclabs/nakama-js'
@@ -272,6 +273,23 @@ export function createPlayHubSdk(options: ConnectionOptions, storage: GuestStora
   }
   return {
     ...createFriendsApi(client, authenticated),
+    async listDirectChats(): Promise<DirectConversation[]> {
+      return authenticated(async active => {
+        const result = await client.rpc(active, 'playhub_direct_chats', { action: 'list' })
+        const data = result.payload as { conversations?: DirectConversation[] }
+        return (data.conversations || []).map(item => ({ ...item, displayName: chatName(item.displayName, item.userId), last: { ...item.last, text: safeChatText(item.last.text) || '메시지' } }))
+      })
+    },
+    async readDirectChat(peerId: string, messageId: string) {
+      return authenticated(active => client.rpc(active, 'playhub_direct_chats', { action: 'read', peerId, messageId }))
+    },
+    async connectDirectChats(handlers: { onInbox: () => void; onClose: () => void }) {
+      const expected = revision
+      const active = await authenticated(async active => active)
+      current(expected)
+      return openDirectConnection({ client, active, secure: url.protocol === 'https:', guard: () => current(expected),
+        register: close => { rooms.add(close); return () => { rooms.delete(close) } }, ...handlers })
+    },
     ...createInvitesApi(client, authenticated),
     async connectPresence(handlers: PresenceHandlers) {
       const expected = revision

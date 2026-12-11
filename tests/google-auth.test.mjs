@@ -4,14 +4,14 @@ import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
 import ts from 'typescript'
 
-const source = ['google-auth.ts', 'profile.ts', 'friends.ts', 'invites.ts','yacht.ts', 'lobby.ts', 'main.ts'].map(name => readFileSync(new URL(`../infra/nakama/src/${name}`, import.meta.url), 'utf8')).join('\n')
+const source = ['google-auth.ts', 'profile.ts', 'friends.ts', 'direct-chat.ts', 'invites.ts','yacht.ts', 'lobby.ts', 'main.ts'].map(name => readFileSync(new URL(`../infra/nakama/src/${name}`, import.meta.url), 'utf8')).join('\n')
 const context = vm.createContext({ nkruntime: { SortOrder: { DESCENDING: 'desc' }, Operator: { BEST: 'best' } } })
 vm.runInContext(ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES5, module: ts.ModuleKind.None } }).outputText, context)
 const clientId = '123456-test.apps.googleusercontent.com'
 const nk = { base64Decode: text => Buffer.from(text, 'base64'), binaryToString: bytes => bytes.toString('utf8'), leaderboardCreate() {} }
 const hooks = {}
 context.InitModule({}, { info() {} }, nk, {
-  registerRtAfter() {}, registerMatch() {},registerRpc() {},
+  registerRtBefore() {}, registerRtAfter() {}, registerMatch() {},registerRpc() {},
   registerBeforeUpdateAccount() {},
   registerBeforeAuthenticateDevice() {}, registerBeforeGetAccount() {},
   registerBeforeListFriends() {}, registerBeforeAddFriends() {}, registerBeforeDeleteFriends() {},

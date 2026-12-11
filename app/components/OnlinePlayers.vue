@@ -3,6 +3,7 @@ import { findGame } from '~/lib/games'
 import type { OnlinePlayer } from '~/lib/presence'
 const { user, ready, openLogin } = usePlayHub()
 const { players, relationships, connected, loading, relationshipsReady, presenceError, relationshipError, pendingUser, actionError, actionNotice, refreshPresence, changeFriend } = usePresence()
+const { openChat } = useDirectChats()
 const relations = computed(() => new Map(relationships.value.map(entry => [entry.userId, entry.state])))
 function relation(player: OnlinePlayer) { return relations.value.get(player.userId) }
 function relationLabel(player: OnlinePlayer) {
@@ -36,6 +37,7 @@ const disabled = computed(() => !!pendingUser.value || !relationshipsReady.value
           <li v-for="player in players" :key="player.userId">
             <span class="online-avatar" aria-hidden="true">{{ player.displayName.slice(0, 1) }}</span>
             <div class="online-person"><strong :title="player.displayName">{{ player.displayName }}</strong><small>{{ player.game ? `${findGame(player.game)?.title} 플레이 중` : '포털 둘러보는 중' }}</small></div>
+            <button v-if="player.userId !== user.userId && relation(player) !== 3" class="online-chat" :aria-label="`${player.displayName}님과 채팅하기`" @click="openChat(player)">채팅</button>
             <span v-if="relationLabel(player)" class="relation-badge" :class="{ friend: relation(player) === 0 }">{{ relationLabel(player) }}</span>
             <div v-if="user.googleLinked && player.googleLinked && player.userId !== user.userId && relationshipsReady && (relation(player) === undefined || relation(player) === 1)" class="online-actions">
               <button v-if="relation(player) === undefined" :disabled="disabled" @click="changeFriend('add', player.userId, '친구 신청을 보냈습니다.')">친구 신청</button>
@@ -75,6 +77,7 @@ const disabled = computed(() => !!pendingUser.value || !relationshipsReady.value
 .online-actions { display:flex; gap:5px; }
 .online-actions button { padding:9px 10px; border:0; border-radius:7px; background:#273d2b; color:white; cursor:pointer; font-size:11px; }
 .online-actions button.quiet { background:#f0f3eb; color:#4b5d3d; }
+.online-chat { border:1px solid #dce6ce; background:#f4f7ee; color:#486036; border-radius:7px; padding:7px 9px; font-size:11px; cursor:pointer; }
 .online-foot { display:flex; flex-direction:column; align-items:flex-start; gap:4px; margin-top:14px; }
 .online-foot p { font-size:10px; color:#737e6b; }
 .online-foot button { white-space:nowrap; }
