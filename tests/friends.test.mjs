@@ -91,17 +91,21 @@ test('logout during eligibility lookup prevents starting a friend mutation',asyn
 })
 test('server hooks enforce Google eligibility for both sides, IDs and username requests',()=>{
   const context=vm.createContext({nkruntime:{SortOrder:{DESCENDING:'desc'},Operator:{BEST:'best'}}})
-  vm.runInContext(ts.transpileModule(['google-auth.ts','profile.ts','friends.ts','direct-chat.ts','invites.ts','yacht.ts','lobby.ts','main.ts'].map(name=>readFileSync(new URL(`../infra/nakama/src/${name}`,import.meta.url),'utf8')).join('\n'),{compilerOptions:{target:ts.ScriptTarget.ES5,module:ts.ModuleKind.None}}).outputText,context)
+  vm.runInContext(ts.transpileModule(['google-auth.ts','profile.ts','friends.ts','profanity.ts','direct-chat.ts','invites.ts','yacht.ts','lobby.ts','main.ts'].map(name=>readFileSync(new URL(`../infra/nakama/src/${name}`,import.meta.url),'utf8')).join('\n'),{compilerOptions:{target:ts.ScriptTarget.ES5,module:ts.ModuleKind.None}}).outputText,context)
   let sender=true,target=true
   const nk={accountGetId:()=>({user:{googleId:sender?'google':''}}),usersGetId:ids=>ids.map(userId=>({userId,googleId:target?'google':''})),usersGetUsername:()=>[{userId:other,googleId:target?'google':''}]}
   const ctx={userId:me}
   const hooks={}
   context.InitModule({}, {info(){}}, {leaderboardCreate(){}}, new Proxy({}, {get:(_,name)=>fn=>{hooks[name]=fn}}))
-  assert.equal(Object.keys(hooks).filter(name=>name.includes('Friends')).length,7)
+  assert.equal(Object.keys(hooks).filter(name=>name.includes('Friends')).length,5)
+  // Block/unblock have no hook, so guests can block anyone who DMs them.
+  assert.equal(hooks.registerBeforeBlockFriends,undefined);assert.equal(hooks.registerBeforeDeleteFriends,undefined)
   sender=false
-  for(const name of ['registerBeforeListFriends','registerBeforeAddFriends','registerBeforeDeleteFriends','registerBeforeBlockFriends','registerBeforeListFriendsOfFriends']) {
+  for(const name of ['registerBeforeListFriends','registerBeforeAddFriends','registerBeforeListFriendsOfFriends']) {
     assert.throws(()=>hooks[name](ctx,null,nk,{ids:[other]}),e=>e.code===7)
   }
+  assert.deepEqual(hooks.registerBeforeListFriends(ctx,null,nk,{state:3}),{state:3})
+  for(const state of [0,1,2,undefined]) assert.throws(()=>hooks.registerBeforeListFriends(ctx,null,nk,{state}),e=>e.code===7)
   sender=true
   for(const request of [{ids:[other]},{usernames:['friend']},{ids:[other],usernames:['friend']}]) {
     assert.equal(hooks.registerBeforeAddFriends(ctx,null,nk,request),request)

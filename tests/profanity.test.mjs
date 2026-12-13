@@ -1,5 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import vm from 'node:vm'
+import ts from 'typescript'
 import { filterProfanity } from '../packages/game-sdk/index.js'
 import { chatName, safeChatText, validateNickname } from '../app/lib/playhub.ts'
 
@@ -40,4 +43,16 @@ test('nicknames with profanity are saved with a food name instead', () => {
   assert.match(validateNickname('씨발왕자'), /^\S+왕자$/)
   assert.equal(validateNickname('콩이아빠'), '콩이아빠')
   assert.ok(Array.from(validateNickname('병신병신병신병신병신병신')).length <= 12)
+})
+
+test('server copy (infra/nakama/src/profanity.ts) matches the SDK word lists and results', () => {
+  const ctx = vm.createContext({})
+  vm.runInContext(ts.transpileModule(readFileSync(new URL('../infra/nakama/src/profanity.ts', import.meta.url), 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES5, module: ts.ModuleKind.None } }).outputText, ctx)
+  const sdk = readFileSync(new URL('../packages/game-sdk/index.js', import.meta.url), 'utf8')
+  const list = name => [...vm.runInNewContext(new RegExp(`const ${name} = (\\[[\\s\\S]*?\\])`).exec(sdk)[1])]
+  assert.deepEqual([...ctx.PLAYHUB_BAD_WORDS], list('BAD_WORDS').sort((a, b) => b.length - a.length))
+  assert.deepEqual([...ctx.PLAYHUB_OK_WORDS], list('OK_WORDS'))
+  assert.deepEqual([...ctx.PLAYHUB_FOODS], list('FOODS'))
+  const samples = [...list('BAD_WORDS'), ...list('OK_WORDS'), '씨 1 발', '너 씨 발 뭐야', '다시 발사!', 'f.u.c.k you', 'ㅅㅂ 졌다 ㅈㄴ 아깝', '시발점 시발', '😀ㅅㅂ😀', '', 'class pass', 'ㅅㅂ'.repeat(100)]
+  for (const text of samples) assert.equal(ctx.playHubFilterProfanity(text), filterProfanity(text), text)
 })

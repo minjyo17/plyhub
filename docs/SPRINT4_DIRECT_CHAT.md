@@ -30,11 +30,12 @@
 `infra/nakama/src/direct-chat.ts`와 `main.ts`, `tsconfig.json`을 포함해 런타임을 빌드·재시작한다. 1단계 닉네임 훅도 함께 배포한다. 추가 환경변수나 DB 스키마 마이그레이션은 없다.
 
 - RPC: `playhub_direct_chats` (`list`, `read`)
-- RT before: `ChannelJoin`, `ChannelMessageSend`
+- RT before: `ChannelJoin`, `ChannelMessageSend`, `ChannelMessageUpdate`·`ChannelMessageRemove`(거절)
 - RT after: `ChannelMessageSend`
 - 알림 코드: `130` (수신함 새로고침 신호, 메시지 본문 미포함)
 - 서버 전용 저장소: `playhub_direct_chats`, `playhub_direct_reads`, `playhub_direct_rate` (읽기/쓰기 권한 0)
 - 메시지 본문은 Nakama의 기본 영속 DM 기록에 저장한다.
+- 스프린트 4 #7 보강(서버 욕설 치환, 자기 자신 DM 거절, 게스트 차단, 수정·삭제 거절, 오류 message 구분, 방 채팅 검사): [DM_CHAT_DESIGN.md](DM_CHAT_DESIGN.md), 프런트용 API는 [DM_CHAT_FRONTEND.md](DM_CHAT_FRONTEND.md).
 
 서버를 먼저 배포하고 포털을 배포한다. 서버 훅이 없으면 실시간 DM 자체는 가능해도 수신함·알림·검증이 완성되지 않으므로 포털만 배포하지 않는다.
 

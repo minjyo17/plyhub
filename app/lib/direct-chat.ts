@@ -9,10 +9,13 @@ export function mergeDirectMessages(previous: ChatMessage[], incoming: ChatMessa
   return [...new Map([...previous, ...incoming].map(message => [message.id, message])).values()].sort((a, b) => a.at - b.at || a.id.localeCompare(b.id))
 }
 export function directChatError(error: unknown): string {
-  const e = error as { code?: number | string; status?: number }
-  if (e?.code === 7 || e?.status === 403) return '이 사용자에게 메시지를 보낼 수 없어요.'
-  if (e?.code === 8 || e?.status === 429) return '메시지를 너무 빠르게 보냈어요. 잠시 후 다시 보내 주세요.'
-  if (e?.code === 3 || e?.status === 400) return '메시지는 1~200자로 입력해 주세요.'
+  const e = error as { code?: number | string; status?: number; message?: unknown }
+  // Nakama sends every server hook rejection as code 7, so the server's message tells them apart (docs/DM_CHAT_FRONTEND.md).
+  if (e?.message === 'CHAT_RATE_LIMITED' || e?.status === 429) return '메시지를 너무 빠르게 보냈어요. 잠시 후 다시 보내 주세요.'
+  // { code: 3 } with no message is send()'s own check before anything reaches the server.
+  if (e?.message === 'CHAT_TEXT_INVALID' || (e?.code === 3 && e.message === undefined) || e?.status === 400) return '메시지는 1~200자로 입력해 주세요.'
+  // Nakama answers a DM join to a missing user, or to someone who blocked you, with code 3 "User ID not found".
+  if (e?.message === 'CHAT_BLOCKED' || e?.message === 'CHAT_SELF' || e?.code === 3 || e?.status === 403) return '이 사용자에게 메시지를 보낼 수 없어요.'
   return '채팅에 연결하지 못했어요. 다시 시도해 주세요.'
 }
 

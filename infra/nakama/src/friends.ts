@@ -8,6 +8,11 @@ function requirePlayHubGoogleFriend(ctx: nkruntime.Context, nk: nkruntime.Nakama
 }
 
 var beforePlayHubListFriends: nkruntime.BeforeHookFunction<nkruntime.ListFriendsRequest> = function (ctx, _logger, nk, request) {
+  // Guests can block (anyone may DM them), so they may read their block list. Friends stay Google-only.
+  if (!request || request.state !== 3) requirePlayHubGoogleFriend(ctx, nk);
+  return request;
+};
+var beforePlayHubListFriendsOfFriends: nkruntime.BeforeHookFunction<nkruntime.ListFriendsOfFriendsRequest> = function (ctx, _logger, nk, request) {
   requirePlayHubGoogleFriend(ctx, nk);
   return request;
 };
@@ -31,11 +36,6 @@ var beforePlayHubAddFriends: nkruntime.BeforeHookFunction<nkruntime.AddFriendsRe
     if (targets[i].userId === ctx.userId) throw { code: 3, message: '본인에게는 친구 신청을 보낼 수 없습니다.' };
     if (!targets[i].googleId) throw { code: 7, message: 'Google 계정을 연결한 사용자에게만 친구 신청을 보낼 수 있어요.' };
   }
-  return request;
-};
-
-var beforePlayHubDeleteFriends: nkruntime.BeforeHookFunction<nkruntime.DeleteFriendsRequest> = function (ctx, _logger, nk, request) {
-  requirePlayHubGoogleFriend(ctx, nk);
   return request;
 };
 
