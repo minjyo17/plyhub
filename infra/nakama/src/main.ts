@@ -12,9 +12,9 @@ const InitModule: nkruntime.InitModule = function (_ctx, logger, nk, _initialize
   // Registration must be directly in InitModule for Nakama's static hook discovery.
   _initializer.registerBeforeListFriends(beforePlayHubListFriends);
   _initializer.registerBeforeAddFriends(beforePlayHubAddFriends);
-  _initializer.registerBeforeDeleteFriends(beforePlayHubDeleteFriends);
-  _initializer.registerBeforeBlockFriends(beforePlayHubDeleteFriends);
-  _initializer.registerBeforeListFriendsOfFriends(beforePlayHubListFriends);
+  // Block and unblock (DeleteFriends) are open to guests too: anyone may DM them, so anyone must be able to block.
+  // A guest has no friend edges to delete, since AddFriends needs Google on both sides.
+  _initializer.registerBeforeListFriendsOfFriends(beforePlayHubListFriendsOfFriends);
   _initializer.registerBeforeImportFacebookFriends(denyPlayHubFriendImport);
   _initializer.registerBeforeImportSteamFriends(denyPlayHubFriendImport);
   _initializer.registerRtAfter('MatchCreate', afterPlayHubRoomCreate);
@@ -22,6 +22,8 @@ const InitModule: nkruntime.InitModule = function (_ctx, logger, nk, _initialize
   _initializer.registerRtBefore('ChannelJoin', beforePlayHubDirectJoin);
   _initializer.registerRtBefore('ChannelMessageSend', beforePlayHubDirectSend);
   _initializer.registerRtAfter('ChannelMessageSend', afterPlayHubDirectSend);
+  _initializer.registerRtBefore('ChannelMessageUpdate', beforePlayHubChatEdit);
+  _initializer.registerRtBefore('ChannelMessageRemove', beforePlayHubChatEdit);
   _initializer.registerRpc('playhub_direct_chats', rpcPlayHubDirectChats);
   _initializer.registerRpc('playhub_invites', rpcPlayHubInvites);
   _initializer.registerRpc('playhub_yacht_room', rpcYachtRoom);

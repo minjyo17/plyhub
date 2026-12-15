@@ -5,10 +5,10 @@ import vm from 'node:vm'
 import ts from 'typescript'
 import { Client } from '@heroiclabs/nakama-js'
 import { createPlayHubSdk } from '../app/lib/playhub.ts'
-import { mergeDirectMessages } from '../app/lib/direct-chat.ts'
+import { directChatError, mergeDirectMessages } from '../app/lib/direct-chat.ts'
 const me='11111111-1111-4111-8111-111111111111', peer='22222222-2222-4222-8222-222222222222', other='33333333-3333-4333-8333-333333333333'
 const channel=`4.${me}.${peer}.`
-const source=ts.transpileModule(readFileSync(new URL('../infra/nakama/src/direct-chat.ts',import.meta.url),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES5,module:ts.ModuleKind.None}}).outputText
+const source=ts.transpileModule(['profanity.ts','direct-chat.ts'].map(name=>readFileSync(new URL(`../infra/nakama/src/${name}`,import.meta.url),'utf8')).join('\n'),{compilerOptions:{target:ts.ScriptTarget.ES5,module:ts.ModuleKind.None}}).outputText
 function runtime() {
  const ctx=vm.createContext({});vm.runInContext(source,ctx)
  const rows=new Map(), messages=new Map(), notifications=[]
@@ -26,15 +26,35 @@ function runtime() {
  return {ctx,nk,rows,messages,notifications}
 }
 const input=text=>({channelMessageSend:{channelId:channel,content:JSON.stringify({text})}})
-test('DM send enforces text, both-sided blocks and rate limits; room chats are unchanged',()=>{
+// Nakama turns every realtime hook error into code 7, so these tests check the message the client sees.
+const rejects=message=>e=>e.message===message
+test('DM send enforces text, both-sided blocks and rate limits',()=>{
  const {ctx,nk}=runtime(), send=(text)=>ctx.beforePlayHubDirectSend({userId:me},null,nk,input(text))
- assert.throws(()=>send(' '),e=>e.code===3);assert.throws(()=>send('x'.repeat(201)),e=>e.code===3)
+ assert.throws(()=>send(' '),rejects('CHAT_TEXT_INVALID'));assert.throws(()=>send('x'.repeat(201)),rejects('CHAT_TEXT_INVALID'))
  for(let i=0;i<5;i++) assert.equal(JSON.parse(send(' hi\nthere ').channelMessageSend.content).text,'hi there')
- assert.throws(()=>send('sixth'),e=>e.code===8)
+ assert.throws(()=>send('sixth'),rejects('CHAT_RATE_LIMITED'))
  nk.friendsList=id=>({friends:id===peer?[{user:{userId:me}}]:[]})
- assert.throws(()=>send('blocked'),e=>e.code===7)
- const room={channelMessageSend:{channelId:'2...room',content:'anything'}}
- assert.equal(ctx.beforePlayHubDirectSend({userId:me},null,nk,room),room)
+ assert.throws(()=>send('blocked'),rejects('CHAT_BLOCKED'))
+})
+test('every chat message is cleaned, profanity becomes food, and only { text } is stored',()=>{
+ const {ctx,nk}=runtime()
+ const send=(channelId,content)=>JSON.parse(ctx.beforePlayHubDirectSend({userId:me},null,nk,{channelMessageSend:{channelId,content}}).channelMessageSend.content)
+ const dm=send(channel,JSON.stringify({text:'너 씨 발 뭐야',extra:'<b>'}))
+ assert.deepEqual(Object.keys(dm),['text']);assert.match(dm.text,/^너 \S+ 뭐야$/);assert.doesNotMatch(dm.text,/발/)
+ // Game room chat gets the same checks (but no block lookup).
+ nk.friendsList=()=>{throw Error('room chat must not look up blocks')}
+ assert.equal(send('2...mungtari:ABC123',JSON.stringify({text:'시발점에서 출발'})).text,'시발점에서 출발')
+ // Food names can be longer than the word they replace; the result stays within 200 code points.
+ assert.ok(Array.from(send('2...room',JSON.stringify({text:'ㅅㅂ'.repeat(100)})).text).length<=200)
+ assert.throws(()=>send('2...room','anything'),rejects('CHAT_TEXT_INVALID'))
+ assert.throws(()=>send('2...room',JSON.stringify({text:'x'.repeat(201)})),rejects('CHAT_TEXT_INVALID'))
+})
+test('DM join to yourself is refused, other DM joins are persisted, and edits are refused',()=>{
+ const {ctx,nk}=runtime(), join=(target,type=2,persistence=false)=>ctx.beforePlayHubDirectJoin({userId:me},null,nk,{channelJoin:{target,type,persistence}})
+ assert.throws(()=>join(me),rejects('CHAT_SELF'))
+ assert.equal(join(peer).channelJoin.persistence,true)
+ assert.equal(join(me,1).channelJoin.persistence,false)
+ assert.throws(()=>ctx.beforePlayHubChatEdit(),rejects('CHAT_EDIT_UNSUPPORTED'))
 })
 test('successful native DM sends index both participants only, with server-only permissions',()=>{
  const {ctx,nk,rows,notifications}=runtime()
@@ -96,4 +116,12 @@ test('pending history is discarded and socket closes when identity is disposed',
  sdk.dispose();finish({messages:[]})
  await assert.rejects(pending,e=>e.code==='STALE_SESSION')
  assert.equal(socket.disconnect.mock.callCount(),1)
+})
+test('chat errors are told apart by the server message, since Nakama sends them all as code 7',()=>{
+ // Shapes seen from a local Nakama 3.37 socket.
+ assert.match(directChatError({code:7,message:'CHAT_RATE_LIMITED'}),/빠르게/)
+ assert.match(directChatError({code:7,message:'CHAT_TEXT_INVALID'}),/1~200자/)
+ assert.match(directChatError({code:3}),/1~200자/)
+ for(const e of [{code:7,message:'CHAT_BLOCKED'},{code:7,message:'CHAT_SELF'},{code:3,message:'User ID not found: invalid channel target'}]) assert.match(directChatError(e),/보낼 수 없어요/)
+ assert.match(directChatError({code:7,message:'TypeError: unexpected'}),/연결하지 못했어요/)
 })

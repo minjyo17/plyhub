@@ -17,27 +17,39 @@ function dmBlocked(nk: nkruntime.Nakama, a: string, b: string): boolean {
   } while (cursor);
   return false;
 }
-var beforePlayHubDirectJoin: nkruntime.RtBeforeHookFunction<nkruntime.EnvelopeChannelJoin> = function (_ctx, _logger, _nk, input) {
-  if (input.channelJoin.type === 2) input.channelJoin.persistence = true;
+// Nakama replaces any code thrown from a realtime before hook with 7, so the client tells errors apart by message.
+// docs/DM_CHAT_FRONTEND.md lists these strings.
+function chatFail(message: string): never { throw { code: 3, message: message }; }
+var beforePlayHubDirectJoin: nkruntime.RtBeforeHookFunction<nkruntime.EnvelopeChannelJoin> = function (ctx, _logger, _nk, input) {
+  if (input.channelJoin.type === 2) {
+    // Nakama itself allows a DM channel with yourself.
+    if (input.channelJoin.target === ctx.userId) chatFail('CHAT_SELF');
+    input.channelJoin.persistence = true;
+  }
   return input;
 };
+// Edits would skip the length and profanity checks below, and the portal has no edit/delete UI.
+var beforePlayHubChatEdit = function (): never { return chatFail('CHAT_EDIT_UNSUPPORTED'); };
+// Applies to every chat channel (game room and DM). One rate window is shared across all of them.
 var beforePlayHubDirectSend: nkruntime.RtBeforeHookFunction<nkruntime.EnvelopeChannelMessageSend> = function (ctx, _logger, nk, input) {
   var send = input.channelMessageSend, peer = dmPeer(send.channelId, ctx.userId || '');
-  if (!peer) return input; // Game room chat retains its existing behaviour.
-  if (peer === ctx.userId || dmBlocked(nk, ctx.userId!, peer) || dmBlocked(nk, peer, ctx.userId!)) throw { code: 7, message: '이 사용자에게 메시지를 보낼 수 없습니다.' };
-  var content: { text?: unknown };
-  try { content = JSON.parse(send.content); } catch (_) { throw { code: 3, message: '메시지 내용을 확인해 주세요.' }; }
-  if (!content || typeof content.text !== 'string') throw { code: 3, message: '메시지를 입력해 주세요.' };
+  if (peer && (peer === ctx.userId || dmBlocked(nk, ctx.userId!, peer) || dmBlocked(nk, peer, ctx.userId!))) chatFail('CHAT_BLOCKED');
+  var content: { text?: unknown } | null = null;
+  try { content = JSON.parse(send.content); } catch (_) { /* Rejected below. */ }
+  if (!content || typeof content.text !== 'string') return chatFail('CHAT_TEXT_INVALID');
   var text = content.text.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim();
-  if (!text || text.length > 200) throw { code: 3, message: '메시지는 1~200자로 입력해 주세요.' };
+  if (!text || text.length > 200) chatFail('CHAT_TEXT_INVALID');
   var ref = { collection: 'playhub_direct_rate', key: 'send', userId: ctx.userId! }, rows = nk.storageRead([ref]);
   var now = Date.now(), previous = rows.length ? rows[0].value : null;
   var inWindow = previous && now - previous.at < 5000;
   var at = inWindow ? previous!.at : now;
   var count = inWindow ? previous!.count + 1 : 1;
-  if (count > 5) throw { code: 8, message: '잠시 후 다시 보내 주세요.' };
+  if (count > 5) chatFail('CHAT_RATE_LIMITED');
   nk.storageWrite([{ collection: ref.collection, key: ref.key, userId: ref.userId, value: { at: at, count: count }, permissionRead: 0, permissionWrite: 0, version: rows.length ? rows[0].version : '*' }]);
-  send.content = JSON.stringify({ text: text });
+  // Same as the portal's safeChatText: food names may lengthen the text, so cut back to 200 code points.
+  var chars = playHubFilterProfanity(text).match(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\s\S]/g) || [];
+  // Only { text } is stored; other fields a client adds are dropped.
+  send.content = JSON.stringify({ text: chars.slice(0, 200).join('').trim() });
   return input;
 };
 var afterPlayHubDirectSend: nkruntime.RtAfterHookFunction<nkruntime.EnvelopeChannelMessageSend> = function (ctx, _logger, nk, output, input) {
