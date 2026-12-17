@@ -13,7 +13,7 @@ function fixture(count=2) {
  nk.storageRead=refs=>refs.map(r=>rows.get(r.collection+'/'+r.userId+'/'+r.key)).filter(Boolean)
  nk.storageWrite=refs=>{for(const r of refs)rows.set(r.collection+'/'+r.userId+'/'+r.key,{...r,value:structuredClone(r.value)});return refs.map(()=>({version:'v'}))}
  nk.leaderboardRecordWrite=(...args)=>ranks.push(args)
- const dispatcher={broadcastMessage:(code,text,to)=>messages.push({code,...JSON.parse(text),to})}
+ const labels=[],dispatcher={broadcastMessage:(code,text,to)=>messages.push({code,...JSON.parse(text),to}),matchLabelUpdate:label=>labels.push(JSON.parse(label))}
  const handler=ctx.yachtMatch
  let state=handler.matchInit({matchId:'test-match.node'},null,nk,{code:'ABC234',host:'p0'}).state
  const presence=(id,session=id)=>({userId:id,sessionId:session,username:id,node:'test'})
@@ -23,7 +23,7 @@ function fixture(count=2) {
  const tick=(ms)=>{now+=ms;return handler.matchLoop({},{warn(){}},nk,dispatcher,0,state,[])}
  for(let i=0;i<count;i++)assert.equal(join(`p${i}`).accept,true)
  const start=()=>{for(const p of state.players)send(p.userId,'ready',{ready:true});send('p0','start')}
- return {ctx,handler,nk,rows,ranks,state,messages,join,send,leave,tick,start}
+ return {ctx,handler,nk,rows,ranks,state,messages,labels,join,send,leave,tick,start}
 }
 test('authoritative yacht: solo and server scoring agree for every dice combination',()=>{
  const f=fixture(0)
@@ -134,4 +134,12 @@ test('ranking write failures retry from persisted results and skip confirmed rec
  f.tick(9999);assert.equal(f.ranks.length,1)
  f.tick(1);assert.equal(f.ranks.length,2);assert.equal(f.state.rankingStatus,'saved')
  assert.equal(f.ranks.filter(r=>r[1]==='p0').length,1)
+})
+
+test('authoritative yacht: label lists the room like a lobby until it starts',()=>{
+ const f=fixture(2)
+ const last=()=>f.labels.at(-1)
+ assert.deepEqual({...last(),title:undefined},{gameId:'yacht',engine:'yacht',code:'ABC234',title:undefined,host:'Player p0',hostId:'p0',players:2,max:4,teams:0,open:true})
+ f.start()
+ assert.equal(last().open,false)
 })

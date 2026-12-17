@@ -107,7 +107,7 @@ export interface PlayHub {
   submitScore(score: number): Promise<void>
   getTop(limit?: number): Promise<Ranking>
   /** 같은 게임에서 같은 코드(영문 대문자·숫자 4~12자)로 들어온 사람끼리 같은 방이 된다. 방은 한 번에 하나. */
-  joinRoom(code: string, options?: { create?: boolean }): Promise<Room>
+  joinRoom(code: string, options?: { create?: boolean; /** create일 때 방 이름 (비우면 '내 이름의 방') */ title?: string }): Promise<Room>
   /** 같은 게임에서 같은 키(영문·숫자·._- 1~40자, 보통 방 코드)로 들어온 사람끼리 같은 채팅. 채팅은 한 번에 하나. */
   joinChat(key: string): Promise<Chat>
   /** 이 게임의 들어갈 수 있는 방 (시작 전 + 자리 있음) */

@@ -110,7 +110,7 @@ async function launch() {
             return await sdk.joinRoom(id, code, handlers, result.room.matchId)
           } catch (error) { connectionError.value = describeError(error); throw error }
         }
-        return sdk.joinRoom(id, code, handlers, undefined, options?.create === true)
+        return sdk.joinRoom(id, code, handlers, undefined, options?.create === true, options?.title)
       },
       getRoomInviteLink: getInviteLink,
       setRoomJoinable: (matchId, joinable) => sdk.setRoomJoinable(matchId, joinable),
