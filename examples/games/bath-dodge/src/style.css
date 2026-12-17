@@ -61,12 +61,12 @@ h1, h2 { margin: 0 0 6px; font-size: 30px; font-weight: 900; }
 /* 친구와 하기 */
 .modes.online button { min-width: 150px; font-size: 16px; }
 .code-row { display: flex; gap: 8px; justify-content: center; margin-top: 8px; }
-.code-row input, .chat-row input {
+.code-row input {
   font: inherit; font-size: 16px; padding: 8px 12px; border: 3px solid #4a3428; border-radius: 12px; background: #fff;
   color: #4a3428; -webkit-user-select: text; user-select: text;
 }
 .code-row input { width: 170px; text-transform: uppercase; letter-spacing: 2px; text-align: center; font-weight: 800; }
-.code-row button, .small, .chat-row button {
+.code-row button, .small {
   font: inherit; font-weight: 800; color: #4a3428; cursor: pointer; border: 3px solid #4a3428; border-radius: 12px; background: #fffaf1;
 }
 .code-row button { padding: 8px 14px; font-size: 16px; }
@@ -85,15 +85,8 @@ h1, h2 { margin: 0 0 6px; font-size: 30px; font-weight: 900; }
 .team li.bot { color: #9a8575; }
 .team li .tag { font-size: 12px; white-space: nowrap; }
 
-.chat { margin-top: 10px; border: 3px solid #4a3428; border-radius: 14px; background: #fffaf1; padding: 8px 10px; }
-.chat-log { list-style: none; margin: 0 0 8px; padding: 0 2px; height: 110px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
-.chat-log li { max-width: 80%; align-self: flex-start; padding: 4px 10px; border-radius: 12px; background: #f1e4cc; overflow-wrap: anywhere; line-height: 1.4; -webkit-user-select: text; user-select: text; }
-.chat-log li.mine { align-self: flex-end; background: #ffe39a; }
-.chat-log li.note { align-self: center; background: none; color: #7a6352; font-size: 12px; }
-.chat-log li b { margin-right: 6px; }
-.chat-row { display: flex; gap: 8px; }
-.chat-row input { flex: 1; font-size: 14px; padding: 6px 10px; }
-.chat-row button { padding: 6px 14px; }
+/* 방 채팅 칸: 모양은 포털 UI SDK(PlayHub 디자인)가 정한다. 게임은 자리만 잡는다. */
+.chat { margin-top: 10px; }
 
 .room-list { list-style: none; margin: 0 auto; padding: 0; max-width: 420px; display: flex; flex-direction: column; gap: 6px; }
 .room-list button { width: 100%; font: inherit; font-weight: 700; font-size: 14px; color: #4a3428; cursor: pointer; padding: 8px 12px; border: 2px solid #4a3428; border-radius: 12px; background: #fff; text-align: left; }

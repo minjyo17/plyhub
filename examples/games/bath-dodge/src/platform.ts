@@ -4,6 +4,7 @@
 import type { PlayHub, RankEntry } from '@playhub/game-sdk';
 
 type PlayHubSdk = typeof import('@playhub/game-sdk');
+type PlayHubUi = typeof import('@playhub/game-sdk/ui');
 
 // 배포 도메인이 생기면 여기에 추가한다. 쿼리로 들어온 아무 출처나 믿지 않는다.
 const ALLOWED_PLATFORMS = new Set([
@@ -40,6 +41,16 @@ export const sdkModule: Promise<PlayHubSdk | null> =
         () => null,
       )
     : Promise.resolve(null);
+
+/** 포털이 내려주는 UI SDK(채팅 칸 등, PlayHub 디자인). SDK를 받은 뒤에만 받는다. */
+export const uiModule: Promise<PlayHubUi | null> = sdkModule.then((m) =>
+  m
+    ? import(/* @vite-ignore */ `${platformOrigin}/sdk/v1/ui.js`).then(
+        (u: PlayHubUi) => u,
+        () => null,
+      )
+    : null,
+);
 
 /** 연결된 SDK. 연습 모드이거나 연결에 실패하면 null. */
 export const connection: Promise<PlayHub | null> = sdkModule.then((m) =>

@@ -22,7 +22,7 @@ test('games never bundle the SDK: only type imports from @playhub/game-sdk', asy
   for (const file of await sources(games)) {
     const text = await readFile(file, 'utf8')
     for (const line of text.split('\n')) {
-      if (/from\s+['"]@playhub\/game-sdk['"]/.test(line) && !/^\s*import\s+type\b/.test(line)) offenders.push(`${path.relative(root, file)}: ${line.trim()}`)
+      if (/from\s+['"]@playhub\/game-sdk(\/ui)?['"]/.test(line) && !/^\s*import\s+type\b/.test(line)) offenders.push(`${path.relative(root, file)}: ${line.trim()}`)
     }
   }
   assert.deepEqual(offenders, [], '게임은 포털의 /sdk/v1/에서 SDK를 받아야 한다')
@@ -35,6 +35,15 @@ test('games load the SDK only from the portal /sdk/v1/ path', async () => {
     if (text.includes('/sdk/v1/index.js')) loaders.push(path.relative(path.join(root, 'examples/games'), file).split(path.sep)[0])
   }
   assert.deepEqual([...new Set(loaders)].sort(), ['bath-dodge', 'block-drop', 'cosmic-merge', 'mungtari', 'sdk-demo', 'yacht'])
+})
+
+test('multiplayer games draw room chat with the portal UI SDK', async () => {
+  const users = []
+  for (const file of await sources(games)) {
+    const text = await readFile(file, 'utf8')
+    if (text.includes('/sdk/v1/ui.js') || /uiModule[\s\S]*mountChat|mountChat[\s\S]*uiModule/.test(text)) users.push(path.relative(games, file).split(path.sep)[0])
+  }
+  assert.deepEqual([...new Set(users)].sort(), ['bath-dodge', 'block-drop', 'mungtari', 'yacht'])
 })
 
 test('portal serves packages/game-sdk at /sdk/v1 with CORS', async () => {
