@@ -16,7 +16,7 @@ watch([ready, user], () => {
   const sdk = client()
   dispose=createGameBridge({host:window,frame:()=>frame.value?.contentWindow||null,gameOrigin:origin,gameId:'yacht',user:user.value,
     submitScore:async()=>{throw new Error('이번 단계에서는 서버 랭킹에 저장하지 않습니다.')},getTop:async()=>({records:[],myRecord:null}),
-    joinRoom:(id,code,handlers,options)=>sdk.joinRoom(id,code,handlers,undefined,options?.create===true),
+    joinRoom:(id,code,handlers,options)=>sdk.joinRoom(id,code,handlers,undefined,options?.create===true,options?.title),
   })
   resize=(event)=>{if(event.origin===origin && event.source===frame.value?.contentWindow && event.data?.channel==='playhub.frame.v1' && event.data.type==='resize' && Number.isFinite(event.data.height)) height.value=Math.min(5000,Math.max(400,event.data.height))}
   window.addEventListener('message',resize)

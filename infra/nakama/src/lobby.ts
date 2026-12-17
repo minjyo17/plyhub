@@ -63,7 +63,7 @@ var rpcLobby: nkruntime.RpcFunction = function(ctx, _logger, nk, payload) {
     if (typeof data.code === 'string' && /^[A-Z0-9]{6}$/.test(data.code)) found = lobbyFind(nk, '+label.code:' + data.code);
     else if (typeof data.id === 'string' && data.id.length <= 128) { var match = nk.matchGet(data.id), label = lobbyLabel(match); if (match && label) found = [{ id: match.matchId, label: label }]; }
     // Never hand out another game's lobby, or a non-lobby authoritative match such as yacht.
-    found = found.filter(function(m) { return m.label.gameId === gameId; });
+    found = found.filter(function(m) { return m.label.gameId === gameId && !m.label.engine; });
     if (!found.length) return lobbyFail('NO_ROOM', 5);
     return JSON.stringify({ id: found[0].id });
   }

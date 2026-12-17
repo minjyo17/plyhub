@@ -3,10 +3,10 @@ import type { RoomHandle, RoomHandlers } from './playhub'
 
 /** Portal-owned transport: games never receive a Nakama session or server key. */
 export async function openYachtRoom(options: {
-  client: Client; session: Session; secure: boolean; code: string; create: boolean; expectedMatchId?: string; handlers: RoomHandlers
+  client: Client; session: Session; secure: boolean; code: string; create: boolean; title?: string; expectedMatchId?: string; handlers: RoomHandlers
   assertCurrent: () => void; registerClose: (close: () => void) => () => void
 }): Promise<RoomHandle> {
-  const { client, session, secure, code, create, handlers, assertCurrent } = options
+  const { client, session, secure, code, create, title, handlers, assertCurrent } = options
   const socket = client.createSocket(secure, false)
   let closed = false, matchId = ''
   const close = () => { if (closed) return; closed = true; unregister(); socket.disconnect(false); handlers.onClose() }
@@ -24,7 +24,7 @@ export async function openYachtRoom(options: {
   socket.onmatchdata = receive
   try {
     let response
-    try { response = await client.rpc(session, 'playhub_yacht_room', {code,create}) }
+    try { response = await client.rpc(session, 'playhub_yacht_room', create && title ? {code,create,title} : {code,create}) }
     catch (error) {
       if (error instanceof Response) { const data = await error.json().catch(() => null); throw new Error(data?.message || '방 요청에 실패했습니다.') }
       throw error

@@ -28,7 +28,7 @@ type BridgeOptions = {
   submitScore: (gameId: string, score: number) => Promise<void>
   getTop: (gameId: string, limit: number) => Promise<Ranking>
   // 실시간 방. 없으면 게임의 방 요청은 UNSUPPORTED로 거절한다.
-  joinRoom?: (gameId: string, code: string, handlers: RoomHandlers, options?: {create?: boolean}) => Promise<RoomHandle>
+  joinRoom?: (gameId: string, code: string, handlers: RoomHandlers, options?: {create?: boolean; title?: string}) => Promise<RoomHandle>
   // 채팅. 없으면 게임의 채팅 요청은 UNSUPPORTED로 거절한다.
   joinChat?: (gameId: string, key: string, handlers: ChatHandlers) => Promise<ChatHandle>
   // 로비. 없으면 게임의 로비 요청은 UNSUPPORTED로 거절한다.
@@ -99,7 +99,7 @@ export function createGameBridge(options: BridgeOptions) {
     if (!disposed && target && client === activeClient) target.postMessage({ channel, type: 'event', clientId: client, event, payload }, options.gameOrigin)
   }
 
-  async function openRoom(client: string, code: string, create = false): Promise<Reply> {
+  async function openRoom(client: string, code: string, create = false, title?: string): Promise<Reply> {
     if (!options.joinRoom) return failure('UNSUPPORTED', '이 플랫폼은 실시간 방을 지원하지 않습니다.')
     closeRoom()
     closeLobby()
@@ -139,7 +139,7 @@ export function createGameBridge(options: BridgeOptions) {
         options.onRoomChange?.(null)
         emit(client, 'roomClosed', {})
       },
-    }, {create})
+    }, title === undefined ? {create} : {create, title})
     // 기다리는 사이 게임이 다시 연결됐거나 다른 방을 열었으면 이 방은 바로 닫는다.
     if (!live()) { void handle.leave().catch(() => {}); return failure('DISCONNECTED', '방 연결이 취소되었습니다.') }
     room = handle
@@ -251,7 +251,14 @@ export function createGameBridge(options: BridgeOptions) {
           if (!ROOM_CODE.test(payload.code)) return invalid('방 코드는 영문 대문자·숫자 4~12자입니다.')
           if (payload.create !== undefined && typeof payload.create !== 'boolean') return invalid('방 생성 옵션이 올바르지 않습니다.')
           if (payload.create && options.gameId !== 'yacht') return failure('UNSUPPORTED', '이 게임은 명시적인 방 생성을 지원하지 않습니다.')
-          return await openRoom(client!, payload.code, payload.create === true)
+          let title: string | undefined
+          if (payload.title !== undefined) {
+            if (typeof payload.title !== 'string' || payload.create !== true) return invalid('방 제목은 방을 만들 때만 정할 수 있습니다.')
+            const name = payload.title.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim()
+            if (name.length > 40) return invalid('방 제목은 40자 이하입니다.')
+            title = name || undefined
+          }
+          return await openRoom(client!, payload.code, payload.create === true, title)
         }
         if (data.method === 'roomGetInviteLink') {
           if (!room?.matchId || !options.getRoomInviteLink) return failure('NO_ROOM', '초대할 수 있는 방이 없습니다.')

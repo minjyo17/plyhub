@@ -4,7 +4,7 @@
 var YACHT_KEYS = ['ones','twos','threes','fours','fives','sixes','threeKind','fourKind','fullHouse','smallStraight','largeStraight','yacht','chance'];
 var YACHT_SYSTEM = '00000000-0000-0000-0000-000000000000';
 interface YachtPlayer { userId: string; displayName: string; presence: nkruntime.Presence | null; ready: boolean; scores: {[key: string]: number}; disconnectedAt: number; forfeited: boolean; missed: number; }
-interface YachtState { matchId: string; linkId: string; rankingStatus: string; nextSaveAt: number; code: string; host: string; phase: string; players: YachtPlayer[]; dice: number[]; held: boolean[]; rolls: number; turn: number; revision: number; deadline: number; createdAt: number; finishedAt: number; emptyAt: number; reason: string; }
+interface YachtState { matchId: string; linkId: string; title: string; label: string; rankingStatus: string; nextSaveAt: number; code: string; host: string; phase: string; players: YachtPlayer[]; dice: number[]; held: boolean[]; rolls: number; turn: number; revision: number; deadline: number; createdAt: number; finishedAt: number; emptyAt: number; reason: string; }
 function yachtScore(dice: number[], key: string): number {
   var counts = [0,0,0,0,0,0,0], sum = 0, i: number;
   for (i = 0; i < dice.length; i++) { counts[dice[i]]++; sum += dice[i]; }
@@ -39,15 +39,23 @@ function yachtSnapshot(s: YachtState) {
   return { type: 'state', state: { rankingStatus: s.rankingStatus, code: s.code, host: s.host, phase: s.phase, revision: s.revision, dice: s.dice, held: s.held, rolls: s.rolls, turnUserId: s.players[s.turn] ? s.players[s.turn].userId : '', deadline: s.deadline, serverTime: Date.now(), reason: s.reason,
     players: s.players.map(function(p) { return { userId: p.userId, displayName: p.displayName, ready: p.ready, connected: !!p.presence, scores: p.scores, total: yachtTotal(p.scores), forfeited: p.forfeited, reconnectUntil: p.presence ? 0 : p.disconnectedAt + 60000 }; }) } };
 }
-function yachtBroadcast(s: YachtState, d: nkruntime.MatchDispatcher) { s.revision++; d.broadcastMessage(2, JSON.stringify(yachtSnapshot(s))); }
+function yachtBroadcast(s: YachtState, d: nkruntime.MatchDispatcher) { yachtSyncLabel(d, s); s.revision++; d.broadcastMessage(2, JSON.stringify(yachtSnapshot(s))); }
 function yachtRandom(nk: nkruntime.Nakama) { var value: number; do { value = parseInt(nk.uuidv4().slice(0,8),16); } while (value >= 4294967292); return value % 6 + 1; }
 function yachtDeny(message: string, code: number = 3): never { throw { message: message, code: code }; }
+// Same label fields as lobby.ts so the shared room list (playhub_lobby list) shows yacht rooms too.
+// engine marks it as a yacht match: lobby joinByCode must never hand it out as a lobby.
+function yachtLabel(s: YachtState): string {
+  var host = s.players.filter(function(p) { return p.userId === s.host; })[0];
+  var seated = s.players.filter(function(p) { return !!p.presence; }).length;
+  return JSON.stringify({ gameId: 'yacht', engine: 'yacht', code: s.code, title: s.title, host: host ? host.displayName : '', hostId: s.host, players: seated, max: 4, teams: 0, open: s.phase === 'lobby' && !!host && !!host.presence && s.players.length < 4 });
+}
+function yachtSyncLabel(d: nkruntime.MatchDispatcher, s: YachtState) { var label = yachtLabel(s); if (label !== s.label) { s.label = label; d.matchLabelUpdate(label); } }
 
 var rpcYachtRoom: nkruntime.RpcFunction = function(ctx, _logger, nk, payload) {
   if (!ctx.userId) return yachtDeny('로그인이 필요합니다.',16);
-  var data: {code?: string; create?: boolean};
+  var data: {code?: string; create?: boolean; title?: string};
   try { data = JSON.parse(payload || '{}'); } catch (_) { return yachtDeny('방 코드를 확인해 주세요.'); }
-  if (!data || typeof data.code !== 'string' || !/^[A-Z2-9]{6}$/.test(data.code) || (data.create !== undefined && typeof data.create !== 'boolean')) return yachtDeny('방 코드는 영문 대문자·숫자 6자리입니다.');
+  if (!data || typeof data.code !== 'string' || !/^[A-Z2-9]{6}$/.test(data.code) || (data.create !== undefined && typeof data.create !== 'boolean') || (data.title !== undefined && typeof data.title !== 'string')) return yachtDeny('방 코드는 영문 대문자·숫자 6자리입니다.');
   var id = {collection:'playhub_yacht_codes',key:data.code,userId:YACHT_SYSTEM};
   var found = nk.storageRead([id]);
   if (!data.create) {
@@ -60,13 +68,15 @@ var rpcYachtRoom: nkruntime.RpcFunction = function(ctx, _logger, nk, payload) {
   if (previous.length && Date.now() - previous[0].value.at < 10000) return yachtDeny('방을 만든 뒤 10초 후 다시 시도해 주세요.',8);
   nk.storageWrite([{collection:throttle.collection,key:throttle.key,userId:throttle.userId,value:{at:Date.now()},permissionRead:0,permissionWrite:0,version:previous.length ? previous[0].version : '*'}]);
   var lock = nk.storageWrite([{collection:id.collection,key:id.key,userId:id.userId,value:{matchId:'',at:Date.now()},permissionRead:0,permissionWrite:0,version:found.length ? found[0].version : '*'}]);
-  var matchId = nk.matchCreate('playhub_yacht', {code:data.code, host:ctx.userId});
+  var title = (data.title || '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 40);
+  if (!title) { var me = nk.accountGetId(ctx.userId).user; title = ((me.username || '플레이어') + '의 방').slice(0, 40); }
+  var matchId = nk.matchCreate('playhub_yacht', {code:data.code, host:ctx.userId, title:title});
   nk.storageWrite([{collection:id.collection,key:id.key,userId:id.userId,value:{matchId:matchId,at:Date.now()},permissionRead:0,permissionWrite:0,version:lock[0].version}]);
   return JSON.stringify({matchId:matchId});
 };
 
 var yachtMatchInit: nkruntime.MatchInitFunction<YachtState> = function(_ctx,_logger,_nk,params) {
-    return {state:{matchId:_ctx.matchId || '',linkId:_nk.uuidv4().replace(/-/g,''),rankingStatus:'none',nextSaveAt:0,code:params.code,host:params.host,phase:'lobby',players:[],dice:[0,0,0,0,0],held:[false,false,false,false,false],rolls:0,turn:0,revision:0,deadline:0,createdAt:Date.now(),finishedAt:0,emptyAt:Date.now(),reason:''},tickRate:5,label:JSON.stringify({game:'yacht'})};
+    return {state:{matchId:_ctx.matchId || '',linkId:_nk.uuidv4().replace(/-/g,''),title:params.title || '행운의 주사위 방',label:'',rankingStatus:'none',nextSaveAt:0,code:params.code,host:params.host,phase:'lobby',players:[],dice:[0,0,0,0,0],held:[false,false,false,false,false],rolls:0,turn:0,revision:0,deadline:0,createdAt:Date.now(),finishedAt:0,emptyAt:Date.now(),reason:''},tickRate:5,label:JSON.stringify({gameId:'yacht',engine:'yacht',code:params.code,title:params.title || '',host:'',hostId:params.host,players:0,max:4,teams:0,open:false})};
   };
 
 var yachtMatchJoinAttempt: nkruntime.MatchJoinAttemptFunction<YachtState> = function(_ctx,_logger,nk,_d,_tick,s,presence) {

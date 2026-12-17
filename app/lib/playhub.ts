@@ -438,12 +438,12 @@ export function createPlayHubSdk(options: ConnectionOptions, storage: GuestStora
       await authenticated(active => client.writeLeaderboardRecord(active, leaderboardId, { score: String(score) }))
     },
     // Each room socket belongs to this exact portal identity and closes with it.
-    async joinRoom(gameId: string, code: string, handlers: RoomHandlers, existingMatchId?: string, create = false): Promise<RoomHandle> {
+    async joinRoom(gameId: string, code: string, handlers: RoomHandlers, existingMatchId?: string, create = false, title?: string): Promise<RoomHandle> {
       if (gameId === 'yacht') {
         const expected = revision
         const active = await authenticated(async active => active)
         current(expected)
-        return openYachtRoom({client,session:active,secure:url.protocol === 'https:',code,create,expectedMatchId:existingMatchId,handlers,assertCurrent:()=>current(expected),registerClose:(close)=>{rooms.add(close);return()=>rooms.delete(close)}})
+        return openYachtRoom({client,session:active,secure:url.protocol === 'https:',code,create,title,expectedMatchId:existingMatchId,handlers,assertCurrent:()=>current(expected),registerClose:(close)=>{rooms.add(close);return()=>rooms.delete(close)}})
       }
       leaderboardFor(gameId)
       if (!ROOM_CODE.test(code)) throw new Error('Invalid room code')
