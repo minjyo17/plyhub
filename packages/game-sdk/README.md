@@ -67,3 +67,25 @@ const chat = ui.createChat(playhub)
 chat.subscribe(state => { /* state.status, state.messages[{ text, mine, from.name, at }], state.notice */ })
 await chat.open(code); const result = await chat.send(text) // 'sent' | 'rate_limited' | …
 ```
+
+### UI SDK: 방 목록·방 만들기 칸 (`mountRooms`)
+
+같은 `/sdk/v1/ui.js`에 있습니다. 방 이름 입력, 게임 타입 고르기, 방 만들기, 초대코드로 들어가기, 열린 방 목록(3초마다 새로고침)을 PlayHub 디자인으로 그립니다.
+방을 **실제로 만들고 들어가는 일은 게임이** `onCreate`·`onJoin`에서 합니다(로비 방인지, 야추처럼 서버 진행 방인지 게임마다 다르기 때문).
+
+```ts
+const rooms = ui.mountRooms(document.getElementById('rooms')!, playhub, {
+  theme: 'light',
+  choices: [{ label: '2 : 2', value: 2 }, { label: '3 : 3', value: 3 }], // 2개 이상일 때만 버튼으로 보임
+  hint: '빈자리는 컴퓨터가 채워요',
+  onCreate: async ({ title, choice }) => enterLobby(await playhub.createRoom({ title, max: choice * 2, teams: 2 })),
+  onJoin: async ({ id, code }) => enterLobby(await (id ? playhub.joinLobby(id) : playhub.joinByCode(code))),
+})
+rooms.show() // 메뉴에 있을 때: 보이고 목록을 새로 받기 시작
+rooms.hide() // 방에 들어가면: 숨기고 새로고침 멈춤
+```
+
+- `title`은 비워 두면 "내 이름의 방"으로 채워서 넘어옵니다. 초대코드는 대문자·숫자 6자리로 정리해서 넘어옵니다.
+- `onCreate`·`onJoin`이 실패(throw)하면 SDK 오류 코드를 문구로 바꿔 칸 안에 보여 줍니다. 그동안 버튼은 잠깁니다.
+- 옵션: `theme`, `title`(칸 제목, 빈 문자열이면 숨김), `hint`, `choices`/`choice`, `roomType`(목록의 게임 타입 글자), `height`(목록 높이, `--ph-rooms-height`), `onEscape`.
+- 화면을 직접 그리려면 골조 `createRooms(playhub, { onCreate, onJoin })`를 씁니다. `subscribe`로 `{ status, rooms, busy, error }`를 받습니다.

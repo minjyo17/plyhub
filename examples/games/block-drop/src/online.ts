@@ -54,8 +54,25 @@ export function setupOnline(sdk: PlayHub, platformOrigin: string, hooks: Hooks) 
     close: () => void chatView.then((c) => c?.close()),
   };
 
+  // 방 목록·방 만들기 칸도 포털 UI SDK가 그린다. 목록 화면일 때만 보이고 새로 받는다.
+  const roomsView = uiModule.then(
+    (ui) =>
+      ui?.mountRooms<number>(document.getElementById('room-ui')!, sdk, {
+        theme: 'dark',
+        title: '',
+        choices: [
+          { label: '1:1', value: 2 },
+          { label: '3명', value: 3 },
+          { label: '4명', value: 4 },
+        ],
+        onCreate: async ({ title, choice }) => attach(await sdk.createRoom({ title, max: choice ?? 2, teams: 0 })),
+        onJoin: async ({ id, code }) => attach(await (id ? sdk.joinLobby(id) : sdk.joinByCode(code))),
+      }) ?? null,
+  );
+
   const setView = (v: View) => {
     app.dataset.view = v;
+    void roomsView.then((r) => (v === 'list' ? r?.show() : r?.hide()));
     $('net').hidden = v !== 'list' && v !== 'lobby';
     $('net-list').hidden = v !== 'list';
     $('net-lobby').hidden = v !== 'lobby';
@@ -66,35 +83,10 @@ export function setupOnline(sdk: PlayHub, platformOrigin: string, hooks: Hooks) 
   };
 
   // ── 방 목록 ──
-  async function openList() {
+  function openList() {
     setView('list');
     msg('');
-    const input = $<HTMLInputElement>('room-title');
-    if (!input.value) input.value = `${sdk.user.displayName}의 방`.slice(0, 40);
-    await refresh();
-  }
-
-  async function refresh() {
-    const list = $('rooms');
-    list.replaceChildren(li('불러오는 중...', 'empty'));
-    try {
-      const rooms = await sdk.listRooms();
-      list.replaceChildren();
-      if (!rooms.length) list.append(li('열린 방이 없어요. 방을 만들어 친구를 불러 보세요.', 'empty'));
-      for (const r of rooms) {
-        const row = li(r.title);
-        const count = document.createElement('small');
-        count.textContent = `${r.host} · ${r.players}/${r.max}`;
-        const join = document.createElement('button');
-        join.textContent = '입장';
-        join.onclick = () => enter(() => sdk.joinLobby(r.id));
-        row.append(count, join);
-        list.append(row);
-      }
-    } catch (e) {
-      list.replaceChildren();
-      msg(errText(e));
-    }
+    return roomsView;
   }
 
   function li(text: string, className = '') {
@@ -262,7 +254,6 @@ export function setupOnline(sdk: PlayHub, platformOrigin: string, hooks: Hooks) 
   // ── 버튼 ──
   $('online').hidden = false;
   $('online').onclick = () => void openList();
-  $('refresh').onclick = () => void refresh();
   $('net-back').onclick = () => {
     if (lobby) void lobby.leave().catch(() => {});
     else {
@@ -271,13 +262,6 @@ export function setupOnline(sdk: PlayHub, platformOrigin: string, hooks: Hooks) 
     }
   };
   $('exit').onclick = () => void lobby?.leave().catch(() => {});
-  // 포털 iframe은 allow-forms가 없어서 form 제출 대신 버튼·Enter로 만든다
-  $('room-title').onkeydown = (e) => e.key === 'Enter' && $('create').click();
-  $('create').onclick = () => {
-    const title = $<HTMLInputElement>('room-title').value.trim();
-    const max = Number($<HTMLSelectElement>('room-max').value);
-    void enter(() => sdk.createRoom({ title, max, teams: 0 }));
-  };
   $('ready').onclick = () => {
     const mine = lobby?.state.players.find((p) => p.userId === me);
     if (lobby && mine) void lobby.setReady(!mine.ready).catch((e) => msg(errText(e)));

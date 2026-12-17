@@ -31,19 +31,8 @@
           </div>
           </section>
           <section class="menu-col online">
-            <p class="pick">친구와 1:1 대전</p>
-            <input id="room-title" class="room-title" maxlength="20" placeholder="방 이름 (비우면 '내 이름의 방')" autocomplete="off" spellcheck="false" aria-label="방 이름">
-            <div class="online-row">
-              <button id="room-create" type="button" class="primary">방 만들기</button>
-              <!-- 포털 iframe은 sandbox(allow-forms 없음)라 form 제출이 막힌다. 클릭·Enter로 처리한다 -->
-              <div class="join">
-                <input id="room-code" maxlength="6" placeholder="초대코드" autocomplete="off" spellcheck="false" aria-label="초대코드 6자리">
-                <button id="room-join" type="button">참여</button>
-              </div>
-            </div>
+            <section id="rooms" class="rooms" aria-label="방 목록"></section>
             <p id="online-note" class="online-note" role="status"></p>
-            <p class="room-head">열린 방 <span class="room-cols">방 이름 · 게임 · 인원</span> <button id="room-refresh" type="button" class="small">새로고침</button></p>
-            <ul id="room-list" class="room-list"></ul>
           </section>
           </div>
         </div>

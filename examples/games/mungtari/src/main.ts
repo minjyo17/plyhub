@@ -5,9 +5,9 @@ import {
 } from './sim.ts';
 import { planBotShot, type Difficulty } from './bot.ts';
 import { connection, uiModule, embedded, inviteCode, inviteLink, createInviteRoom, reportHeight, saveScore } from './platform.ts';
-import { safeName, niceName, roomTitle, lobbyErrorText, normalizeCode, parseMsg, CODE_LENGTH, EMOTES, type Emote, type Msg } from './online.ts';
+import { safeName, niceName, lobbyErrorText, normalizeCode, parseMsg, CODE_LENGTH, EMOTES, type Emote, type Msg } from './online.ts';
 import type { Lobby, LobbyState, Player } from '@playhub/game-sdk';
-import type { ChatView } from '@playhub/game-sdk/ui';
+import type { ChatView, RoomsView } from '@playhub/game-sdk/ui';
 import { img, imageUrl, isSoundOn, play, preloadImages, setSoundOn, startBgm } from './assets.ts';
 import { INK, drawBackground, drawBone, drawBubble, drawDog, drawEmoteBubble, drawFence, drawItemIcon, drawPaw } from './draw.ts';
 
@@ -459,6 +459,7 @@ function enterLobby(l: Lobby) {
   inbox = [];
   onlineNote = '';
   $('online-note').textContent = '';
+  syncRooms();
   $<HTMLInputElement>('my-name').value = '';
   void openChat(l.state.code);
   l.onLobby((s) => { if (lobby === l) onLobbyState(s); });
@@ -511,7 +512,7 @@ function showMenu(note: string) {
   $('menu').hidden = false;
   $('online-note').textContent = note;
   renderItems();
-  void refreshRooms();
+  syncRooms();
 }
 
 function showLobby() {
@@ -622,10 +623,9 @@ async function openLobby(doing: string, open: (sdk: Sdk) => Promise<Lobby>) {
   }
 }
 
+// 초대 링크·포털 "친구 초대"로 바로 들어올 때
 const createRoom = () =>
-  openLobby('방을 만드는 중…', (sdk) =>
-    sdk.createRoom({ title: roomTitle($<HTMLInputElement>('room-title').value, sdk.user.displayName), max: 2, teams: 2 }),
-  );
+  openLobby('방을 만드는 중…', (sdk) => sdk.createRoom({ title: `${niceName(sdk.user.displayName)}의 방`.slice(0, 40), max: 2, teams: 2 }));
 
 function joinByCode(raw: string) {
   const code = normalizeCode(raw);
@@ -636,56 +636,27 @@ function joinByCode(raw: string) {
   void openLobby('방에 들어가는 중…', (sdk) => sdk.joinByCode(code));
 }
 
-// ── 열린 방 목록 (메뉴에 있을 때만 3초마다 새로) ──
-const roomList = $<HTMLUListElement>('room-list');
-let listTimer = 0;
-async function refreshRooms() {
-  clearTimeout(listTimer);
-  if ($('menu').hidden || lobby) return;
-  const sdk = await connection;
-  if (!sdk) return;
-  try {
-    const rooms = await sdk.listRooms();
-    roomList.replaceChildren();
-    for (const r of rooms) {
-      const li = document.createElement('li');
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'room';
-      const cell = (cls: string, text: string) => {
-        const span = document.createElement('span');
-        span.className = cls;
-        span.textContent = text;
-        return span;
-      };
-      btn.append(cell('room-name', r.title), cell('room-host', `👑 ${niceName(r.host)}`), cell('room-type', '1:1'), cell('room-count', `${r.players}/${r.max}명`));
-      btn.title = `${r.title} — 1:1, ${r.players}/${r.max}명 (누르면 들어가요)`;
-      btn.addEventListener('click', () => void openLobby('방에 들어가는 중…', (s) => s.joinLobby(r.id)));
-      li.appendChild(btn);
-      roomList.appendChild(li);
-    }
-    if (!rooms.length) {
-      const li = document.createElement('li');
-      li.className = 'empty';
-      li.textContent = '열린 방이 없어요. 방을 만들어 친구를 불러 보세요!';
-      roomList.appendChild(li);
-    }
-  } catch {
-    /* 다음 번에 다시 */
-  }
-  listTimer = window.setTimeout(() => void refreshRooms(), 3000);
+// ── 방 목록·방 만들기: 포털 UI SDK(mountRooms)가 PlayHub 디자인으로 그린다 ──
+let roomsView: RoomsView | null = null;
+/** 메뉴가 보이고 방에 없을 때만 목록을 보이고 새로 받는다 */
+function syncRooms() {
+  if (!roomsView) return;
+  if ($('menu').hidden || lobby) roomsView.hide();
+  else roomsView.show();
 }
-$('room-refresh').addEventListener('click', () => void refreshRooms());
-
-$('room-create').addEventListener('click', () => void createRoom());
-const codeInput = $<HTMLInputElement>('room-code');
-codeInput.addEventListener('input', () => {
-  codeInput.value = normalizeCode(codeInput.value);
-});
-$('room-join').addEventListener('click', () => joinByCode(codeInput.value));
-codeInput.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') joinByCode(codeInput.value);
-});
+if (embedded) {
+  void Promise.all([connection, uiModule]).then(async ([sdk, ui]) => {
+    if (!sdk || !ui || !(await readySdk())) return;
+    roomsView = ui.mountRooms($('rooms'), sdk, {
+      title: '친구와 1:1 대전',
+      height: 132,
+      onCreate: async ({ title }) => enterLobby(await sdk.createRoom({ title, max: 2, teams: 2 })),
+      onJoin: async ({ id, code }) => enterLobby(await (id ? sdk.joinLobby(id) : sdk.joinByCode(code))),
+    });
+    syncRooms();
+  });
+}
+new MutationObserver(syncRooms).observe($('menu'), { attributes: true, attributeFilter: ['hidden'] });
 $('lobby-leave').addEventListener('click', () => leaveOnline(''));
 const lobbyFail = (e: unknown) => ($('lobby-note').textContent = lobbyErrorText(e));
 $('lobby-start').addEventListener('click', () => void lobby?.start().catch(lobbyFail));
@@ -729,20 +700,13 @@ $('lobby-link').addEventListener('click', async () => {
   $('lobby-note').textContent = ok ? '링크를 복사했어요! 친구가 누르면 바로 이 방으로 들어와요.' : '링크를 복사하지 못했어요. 코드 복사를 써 주세요.';
 });
 if (!embedded) {
-  $<HTMLButtonElement>('room-create').disabled = true;
-  $<HTMLButtonElement>('room-join').disabled = true;
-  $<HTMLButtonElement>('room-refresh').disabled = true;
-  codeInput.disabled = true;
   $('online-note').textContent = 'PlayHub 포털에서 열면 친구와 대전할 수 있어요';
 }
 // 초대 링크로 열렸으면 메뉴를 거치지 않고 그 방에 바로 들어간다.
 if (embedded && normalizeCode(inviteCode).length === CODE_LENGTH) {
-  codeInput.value = normalizeCode(inviteCode);
   joinByCode(inviteCode);
 } else if (embedded && createInviteRoom) {
   void createRoom();
-} else {
-  void refreshRooms();
 }
 
 // ── 이모트 (친구 대전) ─────────────────────────────────
