@@ -26,11 +26,17 @@ http://127.0.0.1:3318 을 직접 열면 연습 모드입니다. 게임 자체는
 
 ## API와 패키지
 
-`packages/game-sdk`는 Nakama·Nuxt에 의존하지 않는 ESM 패키지이며 TypeScript 선언을 포함합니다. npm 레지스트리에는 게시하지 않았습니다. 다른 번들러 프로젝트에서는 `npm install /절대/경로/playhub/packages/game-sdk`로 설치할 수 있습니다.
+`packages/game-sdk`는 Nakama·Nuxt에 의존하지 않는 ESM 패키지이며 TypeScript 선언을 포함합니다. npm 레지스트리에는 게시하지 않았습니다.
 
-```js
-import { connectPlayHub } from '@playhub/game-sdk'
-const playhub = await connectPlayHub({ platformOrigin: 'http://127.0.0.1:3317' })
+**SDK 코드는 포털에서 받아 씁니다.** 포털이 같은 파일을 `/sdk/v1/index.js`로 내려주고(CORS 허용, 캐시 1분), 게임은 실행할 때 이 주소를 `import()`합니다. 그래서 포털만 배포하면 모든 게임이 다시 배포하지 않아도 최신 SDK를 씁니다. 기존 게임을 깨는 변경은 `/sdk/v2/`처럼 새 주소로 냅니다. 패키지(`npm install /절대/경로/playhub/packages/game-sdk`)는 **타입 정보용**으로만 설치합니다.
+
+```ts
+import type { PlayHub } from '@playhub/game-sdk'
+type PlayHubSdk = typeof import('@playhub/game-sdk')
+// 허용 목록에 있는 포털 주소에서만 받는다. 쿼리로 온 아무 주소나 import하지 않는다.
+if (!ALLOWED_PLATFORMS.has(platformOrigin)) throw new Error('Unregistered platform origin')
+const { connectPlayHub }: PlayHubSdk = await import(/* @vite-ignore */ `${platformOrigin}/sdk/v1/index.js`)
+const playhub: PlayHub = await connectPlayHub({ platformOrigin })
 // playhub.user: { userId, displayName }; playhub.gameId: 'snake'
 await playhub.submitScore(10)
 const { records, myRecord } = await playhub.getTop(10)
@@ -38,7 +44,7 @@ const { records, myRecord } = await playhub.getTop(10)
 playhub.dispose()
 ```
 
-스네이크 샘플은 번들러를 쓰지 않으므로 설치한 SDK를 게임 서버의 `/sdk/playhub.js`로 제공하고 해당 URL에서 import합니다. `npm run build`는 SDK도 `dist/sdk/playhub.js`로 복사합니다. 게임은 플랫폼 내부 파일을 import하지 않습니다. 다른 저장소로 옮길 때는 file 의존성 경로를 설치된 SDK 위치로 변경합니다.
+`platformOrigin`으로 받은 주소의 코드를 실행하므로 **허용 목록 확인이 반드시 먼저**여야 합니다. Vite 등 번들러는 `/* @vite-ignore */`로 이 import를 건너뛰게 합니다. 예시는 `examples/games/*/src/platform.ts`, 번들러 없는 예시는 스네이크 샘플의 `src/platform.js`입니다.
 
 - submitScore: 정수 0~1,000,000,000, BEST 규칙으로 최고 기록 유지
 - getTop: limit 1~100, 기본 10. records와 myRecord를 반환

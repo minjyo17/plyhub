@@ -1,5 +1,7 @@
 /// <reference types="vite/client" />
-import { connectPlayHub, type PlayHub, type Room } from '@playhub/game-sdk'
+// SDK 코드는 게임에 묶지 않고 포털이 내려주는 최신본(/sdk/v1/)을 받아 쓴다. 패키지는 타입만 쓴다.
+import type { PlayHub, Room } from '@playhub/game-sdk'
+type PlayHubSdk=typeof import('@playhub/game-sdk')
 import { CATEGORIES, type Scorecard } from './rules.ts'
 import { setupChat, niceName } from './chat.ts'
 export interface MatchPlayer {userId:string;displayName:string;connected:boolean;ready:boolean;scores:Scorecard;total:number;forfeited:boolean;reconnectUntil:number}
@@ -131,7 +133,7 @@ export function setupMultiplayer(update: () => void, receive: (state: MatchSnaps
   const clockInterval=setInterval(updateClock,1000)
   if(embedded) {
     active=params.get('mode')==='multi'||params.has('room')||params.get('createRoom')==='1'
-    void connectPlayHub({platformOrigin:origin}).then(value=>{sdk=value;chat=setupChat(value);let saved='';try{saved=sessionStorage.getItem(storageKey())||''}catch{};show();const invited=params.get('room')||'';if(/^[A-Z2-9]{6}$/.test(invited)){active=true;void enter(invited,false)}else if(saved){active=true;void enter(saved,false)}else if(params.get('createRoom')==='1'){active=true;createRoom()}else note('방을 만들거나 전달받은 코드로 입장하세요.')},()=>{note('포털 연결을 확인해 주세요.');show()})
+    void import(/* @vite-ignore */ `${origin}/sdk/v1/index.js`).then((m:PlayHubSdk)=>m.connectPlayHub({platformOrigin:origin})).then(value=>{sdk=value;chat=setupChat(value);let saved='';try{saved=sessionStorage.getItem(storageKey())||''}catch{};show();const invited=params.get('room')||'';if(/^[A-Z2-9]{6}$/.test(invited)){active=true;void enter(invited,false)}else if(saved){active=true;void enter(saved,false)}else if(params.get('createRoom')==='1'){active=true;createRoom()}else note('방을 만들거나 전달받은 코드로 입장하세요.')},()=>{note('포털 연결을 확인해 주세요.');show()})
     const report=()=>window.parent.postMessage({channel:'playhub.frame.v1',type:'resize',height:Math.ceil(document.querySelector('.shell')!.getBoundingClientRect().height)},origin)
     new ResizeObserver(report).observe(document.querySelector('.shell')!);report()
   }

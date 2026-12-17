@@ -1,6 +1,9 @@
 // PlayHub 포털과의 연결. 게임은 Nakama를 직접 부르지 않고, 공개 SDK로 포털에 부탁한다.
 // 포털 iframe 안에서만 연결되고, 주소를 직접 열면 연습 모드(서버 저장 없음)다.
-import { connectPlayHub, type PlayHub, type RankEntry } from '@playhub/game-sdk';
+// SDK 코드는 게임에 묶지 않고 포털이 내려주는 최신본(/sdk/v1/)을 받아 쓴다. 패키지는 타입만 쓴다.
+import type { PlayHub, RankEntry } from '@playhub/game-sdk';
+
+type PlayHubSdk = typeof import('@playhub/game-sdk');
 
 // 배포 도메인이 생기면 여기에 추가한다. 쿼리로 들어온 아무 출처나 믿지 않는다.
 const ALLOWED_PLATFORMS = new Set([
@@ -16,14 +19,24 @@ export const platformOrigin = new URLSearchParams(location.search).get('platform
 
 let sdk: PlayHub | null = null;
 
-/** 연결된 SDK. 연습 모드이거나 연결에 실패하면 null. */
-export const connection: Promise<PlayHub | null> =
+/** 포털이 내려주는 SDK 모듈. 허용한 포털 주소에서만 받고, 연습 모드이거나 못 받으면 null. */
+export const sdkModule: Promise<PlayHubSdk | null> =
   embedded && ALLOWED_PLATFORMS.has(platformOrigin)
-    ? connectPlayHub({ platformOrigin }).then(
-        (s) => (sdk = s),
+    ? import(/* @vite-ignore */ `${platformOrigin}/sdk/v1/index.js`).then(
+        (m: PlayHubSdk) => m,
         () => null,
       )
     : Promise.resolve(null);
+
+/** 연결된 SDK. 연습 모드이거나 연결에 실패하면 null. */
+export const connection: Promise<PlayHub | null> = sdkModule.then((m) =>
+  m
+    ? m.connectPlayHub({ platformOrigin }).then(
+        (s) => (sdk = s),
+        () => null,
+      )
+    : null,
+);
 
 export type SaveResult = 'saved' | 'practice' | 'offline' | 'failed';
 
