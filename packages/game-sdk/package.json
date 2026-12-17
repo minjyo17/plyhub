@@ -3,6 +3,15 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "exports": { ".": { "types": "./index.d.ts", "default": "./index.js" } },
-  "files": ["index.js", "index.d.ts", "README.md"]
+  "exports": {
+    ".": { "types": "./index.d.ts", "default": "./index.js" },
+    "./ui": { "types": "./ui.d.ts", "default": "./ui.js" }
+  },
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "ui.js",
+    "ui.d.ts",
+    "README.md"
+  ]
 }

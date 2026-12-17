@@ -3,7 +3,7 @@
 import type { Lobby, LobbyState, PlayHub, StartInfo } from '@playhub/game-sdk';
 import { ATTACK, W, type Game } from './game.ts';
 import { BOARD_SEND_MS, aliveOf, encodeBoard, outcome, parseNet, pickTarget } from './net.ts';
-import { setupChat } from './chat.ts';
+import { uiModule } from './platform';
 
 /** main.ts가 넘겨주는 판 조작 */
 export type Hooks = {
@@ -47,7 +47,12 @@ export function setupOnline(sdk: PlayHub, platformOrigin: string, hooks: Hooks) 
   let lobby: Lobby | null = null;
   let match: Match | null = null;
   const me = sdk.user.userId;
-  const chat = setupChat(sdk);
+  // 방 채팅 칸은 포털 UI SDK가 PlayHub 디자인으로 그린다. 받기 전에 부른 open/close도 순서대로 처리된다.
+  const chatView = uiModule.then((ui) => ui?.mountChat(document.getElementById('chat')!, sdk, { theme: 'dark' }) ?? null);
+  const chat = {
+    open: (code: string) => chatView.then((c) => c?.open(code)),
+    close: () => void chatView.then((c) => c?.close()),
+  };
 
   const setView = (v: View) => {
     app.dataset.view = v;

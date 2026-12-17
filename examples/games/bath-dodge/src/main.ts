@@ -1,13 +1,13 @@
 // 화면·입력·게임 루프. 규칙은 sim.ts, 그리기는 draw.ts, 컴퓨터 강아지는 bot.ts,
 // 온라인 대기실은 lobby.ts, 온라인 판 맞추기는 online.ts.
 import './style.css';
-import type { Chat, ChatMessage } from '@playhub/game-sdk';
+import type { ChatView } from '@playhub/game-sdk/ui';
 import { imageUrl, isSoundOn, play, preloadImages, setSoundOn, startBgm } from './assets.ts';
 import { botInput, resetBots } from './bot.ts';
 import { draw, type Fx } from './draw.ts';
 import { lobbyErrorText, niceName, roomTitle, roomType, startProblem, type Lobby, type LobbyState } from './lobby.ts';
 import { OnlineSync, TEAMS, onlineLineup, teamNo, teamOf } from './online.ts';
-import { connection, createInviteRoom, embedded, inviteCode, inviteLink, reportHeight, saveScore, topRanks } from './platform.ts';
+import { connection, uiModule, createInviteRoom, embedded, inviteCode, inviteLink, reportHeight, saveScore, topRanks } from './platform.ts';
 import {
   BREEDS, BREED_NAME, H, STEP, W, createGame, scoreOf, step,
   type Breed, type Dog, type Game, type Input, type Team,
@@ -495,82 +495,22 @@ $('#lobby-copy').addEventListener('click', async () => {
 });
 
 // ── 채팅 ─────────────────────────────────────────────────
-const CHAT_KEEP = 50;
-let chat: Chat | null = null;
+// 방 코드를 채팅 키로 쓴다. 채팅 칸은 포털 UI SDK(mountChat)가 PlayHub 디자인으로 그린다.
+let chatView: ChatView | null = null;
 let chatTicket = 0;
-const chatEl = $<HTMLElement>('#chat');
-const chatLog = $<HTMLOListElement>('#chat-log');
-const chatInput = $<HTMLInputElement>('#chat-input');
-const chatSend = $<HTMLButtonElement>('#chat-send');
-
-function chatLine(text: string, cls: string, who?: string) {
-  const li = document.createElement('li');
-  if (cls) li.className = cls;
-  if (who) {
-    const b = document.createElement('b');
-    b.textContent = who;
-    li.append(b);
-  }
-  li.append(document.createTextNode(text));
-  chatLog.append(li);
-  while (chatLog.children.length > CHAT_KEEP) chatLog.firstElementChild!.remove();
-  chatLog.scrollTop = chatLog.scrollHeight;
-}
-const showChat = (m: ChatMessage) => {
-  const mine = m.from.userId === lobby?.me;
-  chatLine(m.text, mine ? 'mine' : '', mine ? undefined : niceName(m.from.displayName));
-};
 
 async function openChat(code: string) {
   const ticket = ++chatTicket;
-  const sdk = await connection;
-  if (!sdk || ticket !== chatTicket) return;
-  chatLog.replaceChildren();
-  chatEl.hidden = false;
-  chatInput.disabled = chatSend.disabled = true;
-  chatLine('채팅에 연결하는 중…', 'note');
-  try {
-    const c = await sdk.joinChat(code);
-    if (ticket !== chatTicket) return void c.leave();
-    chat = c;
-    chatLog.replaceChildren();
-    c.history.forEach(showChat);
-    c.onMessage(showChat);
-    c.onClose(() => {
-      if (chat === c) {
-        chat = null;
-        chatInput.disabled = chatSend.disabled = true;
-        chatLine('채팅 연결이 끊겼어요.', 'note');
-      }
-    });
-    chatInput.disabled = chatSend.disabled = false;
-  } catch {
-    if (ticket === chatTicket) chatLine('채팅에 연결하지 못했어요.', 'note');
-  }
+  const [sdk, ui] = await Promise.all([connection, uiModule]);
+  if (!sdk || !ui || ticket !== chatTicket) return;
+  chatView ??= ui.mountChat($<HTMLElement>('#chat'), sdk, { onEscape: () => canvas.focus() });
+  await chatView.open(code);
 }
 
 function closeChat() {
   chatTicket++;
-  void chat?.leave();
-  chat = null;
-  chatEl.hidden = true;
+  chatView?.close();
 }
-
-async function sendChat() {
-  const text = chatInput.value.trim();
-  if (!chat || !text) return;
-  chatInput.value = '';
-  try {
-    await chat.send(text);
-  } catch (e) {
-    chatLine((e as { code?: string }).code === 'RATE_LIMITED' ? '조금 천천히 보내 주세요.' : '보내지 못했어요.', 'note');
-  }
-}
-chatSend.addEventListener('click', () => void sendChat());
-chatInput.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && !e.isComposing) void sendChat();
-  if (e.key === 'Escape') canvas.focus();
-});
 
 // 초대 링크로 들어왔으면 바로 그 방으로
 if (inviteCode) {
