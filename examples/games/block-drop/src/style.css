@@ -83,12 +83,6 @@ button.ghost { padding: 6px 12px; background: transparent; border: 1px solid rgb
 .net-sub b { color: #fff; letter-spacing: 1px; }
 .net-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 12px 0 8px; }
 .net-msg { min-height: 1em; font-size: 13px; color: #ffb3bd; }
-.create { display: flex; gap: 6px; }
-.create input, .create select {
-  font: inherit; min-width: 0; padding: 8px 10px; border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.2); background: rgba(5, 4, 15, 0.6); color: #e8e6ff;
-}
-.create input { flex: 1; }
 .rooms { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .rooms li {
   display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px;

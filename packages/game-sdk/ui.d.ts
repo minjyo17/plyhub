@@ -73,3 +73,100 @@ export interface ChatView {
  * container 자체의 바깥 여백·폭은 게임이 정해도 된다.
  */
 export declare function mountChat(container: HTMLElement, sdk: PlayHub, options?: MountChatOptions): ChatView
+
+// ── 방 목록·방 만들기 ──
+
+export declare const CODE_LENGTH: 6
+/** 입력한 초대코드를 대문자·숫자 6자리로 정리 */
+export declare function normalizeCode(raw: string): string
+/** 방 이름: 적은 이름(공백 정리, 20자까지). 비우면 "내 이름의 방" */
+export declare function roomTitle(typed: string, myName: string): string
+/** 목록에 보일 게임 타입: 2팀이면 "2:2"처럼, 아니면 "4명" */
+export declare function roomType(room: { max: number; teams: number }): string
+/** SDK 오류(code)를 화면 문구로 */
+export declare function roomErrorText(error: unknown): string
+
+export interface RoomView {
+  id: string
+  code: string
+  title: string
+  /** 방장 이름(서버 값) */
+  host: string
+  /** 보여 줄 방장 이름 (게스트는 "게스트 7bfe") */
+  hostName: string
+  players: number
+  max: number
+  teams: number
+  /** roomType() 결과 */
+  type: string
+  full: boolean
+  open: boolean
+}
+
+export interface RoomsState {
+  /** show()/start() 뒤 목록을 주기적으로 새로 받는 중 */
+  running: boolean
+  status: 'idle' | 'loading' | 'ready' | 'failed'
+  rooms: readonly RoomView[]
+  /** 방 만들기·들어가기를 하는 중이면 그 종류 (그동안 버튼이 잠긴다) */
+  busy: null | 'create' | 'join'
+  /** 화면에 보일 오류 문구 */
+  error: string | null
+}
+
+export interface RoomsOptions<C = unknown> {
+  /** 방 만들기. 게임이 sdk.createRoom 등으로 실제로 만든다. 실패하면 throw (SDK 오류면 문구로 바뀐다, 문자열이면 그대로 보인다). */
+  onCreate(request: { title: string; choice: C | undefined }): Promise<unknown> | unknown
+  /** 방 들어가기. 목록에서 고르면 id와 code, 초대코드로 들어가면 id는 null. */
+  onJoin(target: { id: string | null; code: string }): Promise<unknown> | unknown
+  /** 목록 새로고침 간격 ms (기본 3000) */
+  interval?: number
+}
+
+export interface RoomsController {
+  start(): void
+  stop(): void
+  refresh(): void
+  create(title: string, choice?: unknown): Promise<boolean>
+  join(room: RoomView): Promise<boolean>
+  joinCode(raw: string): Promise<boolean>
+  setError(text: string | null): void
+  readonly state: RoomsState
+  subscribe(listener: (state: RoomsState) => void): () => void
+  destroy(): void
+}
+
+/** 방 목록·방 만들기의 상태와 동작만 제공한다. 화면을 직접 그리고 싶을 때 쓴다. */
+export declare function createRooms<C = unknown>(sdk: PlayHub, options: RoomsOptions<C>): RoomsController
+
+export interface MountRoomsOptions<C = unknown> extends RoomsOptions<C> {
+  theme?: 'light' | 'dark'
+  /** 칸 제목 (기본 '친구와 하기', 빈 문자열이면 제목 줄을 숨긴다) */
+  title?: string
+  /** 제목 옆 작은 설명 (예: '빈자리는 컴퓨터가 채워요') */
+  hint?: string
+  /** 방 만들 때 고를 게임 타입 (예: 2:2 / 3:3). 2개 이상일 때만 버튼으로 보인다. 고른 value가 onCreate의 choice로 간다. */
+  choices?: { label: string; value: C }[]
+  /** 처음 골라 둘 choice value (기본 첫 번째) */
+  choice?: C
+  /** 목록의 게임 타입 글자를 바꾸고 싶을 때 (기본 roomType) */
+  roomType?: (room: RoomView) => string
+  /** 열린 방 목록 높이 (숫자면 px, 기본 168px) */
+  height?: number | string
+  /** 입력칸에서 Esc를 누르면 불린다 */
+  onEscape?: () => void
+}
+
+export interface RoomsView {
+  /** 보이고 목록을 새로 받기 시작 */
+  show(): void
+  /** 숨기고 새로고침을 멈춤 (방에 들어갔을 때) */
+  hide(): void
+  refresh(): void
+  setError(text: string | null): void
+  readonly state: RoomsState
+  destroy(): void
+}
+
+/** PlayHub 디자인의 방 목록·방 만들기 칸. 처음엔 숨겨져 있다. */
+export declare function mountRooms<C = unknown>(container: HTMLElement, sdk: PlayHub, options: MountRoomsOptions<C>): RoomsView

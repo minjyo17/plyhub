@@ -24,17 +24,7 @@
       <div id="net-list">
         <h2>온라인 대전</h2>
         <p class="net-sub">같은 블록 순서로 동시에 시작해요. 2줄 이상 지우면 상대에게 방해줄이 올라가요.</p>
-        <div class="create">
-          <input id="room-title" maxlength="40" aria-label="방 제목" placeholder="방 제목">
-          <select id="room-max" aria-label="정원">
-            <option value="2">1:1</option>
-            <option value="3">3명</option>
-            <option value="4">4명</option>
-          </select>
-          <button id="create" type="button">방 만들기</button>
-        </div>
-        <div class="net-row"><b>열린 방</b><button id="refresh" class="ghost" type="button">새로고침</button></div>
-        <ul id="rooms" class="rooms"></ul>
+        <section id="room-ui" class="room-ui" aria-label="방 목록"></section>
       </div>
       <div id="net-lobby" hidden>
         <h2 id="lobby-title"></h2>

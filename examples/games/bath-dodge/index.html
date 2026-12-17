@@ -32,19 +32,8 @@
               </div>
             </section>
             <section class="menu-col online-col">
-              <p class="pick">친구와 하기 (빈자리는 컴퓨터 강아지)</p>
-              <input id="room-title" class="room-title" maxlength="20" placeholder="방 이름 (비우면 '내 이름의 방')" autocomplete="off" aria-label="방 이름">
-              <div class="modes online">
-                <button data-room="2" type="button">방 만들기 2 : 2</button>
-                <button data-room="3" type="button">방 만들기 3 : 3</button>
-              </div>
-              <div class="code-row">
-                <input id="room-code" maxlength="6" placeholder="초대코드 6자리" autocomplete="off" aria-label="초대코드">
-                <button id="room-join" type="button">들어가기</button>
-              </div>
+              <section id="rooms" class="rooms" aria-label="방 목록"></section>
               <p id="online-note" class="note"></p>
-              <p class="pick room-head">열린 방 <span class="room-cols">방 이름 · 게임 · 인원</span> <button id="room-refresh" type="button" class="small">새로고침</button></p>
-              <ul id="room-list" class="room-list"></ul>
             </section>
           </div>
         </div>

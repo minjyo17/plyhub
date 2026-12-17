@@ -1,11 +1,11 @@
 // 화면·입력·게임 루프. 규칙은 sim.ts, 그리기는 draw.ts, 컴퓨터 강아지는 bot.ts,
 // 온라인 대기실은 lobby.ts, 온라인 판 맞추기는 online.ts.
 import './style.css';
-import type { ChatView } from '@playhub/game-sdk/ui';
+import type { ChatView, RoomsView } from '@playhub/game-sdk/ui';
 import { imageUrl, isSoundOn, play, preloadImages, setSoundOn, startBgm } from './assets.ts';
 import { botInput, resetBots } from './bot.ts';
 import { draw, type Fx } from './draw.ts';
-import { lobbyErrorText, niceName, roomTitle, roomType, startProblem, type Lobby, type LobbyState } from './lobby.ts';
+import { lobbyErrorText, niceName, startProblem, type Lobby, type LobbyState } from './lobby.ts';
 import { OnlineSync, TEAMS, onlineLineup, teamNo, teamOf } from './online.ts';
 import { connection, uiModule, createInviteRoom, embedded, inviteCode, inviteLink, reportHeight, saveScore, topRanks } from './platform.ts';
 import {
@@ -279,12 +279,12 @@ async function openLobby(doing: string, open: (sdk: NonNullable<Awaited<typeof c
   }
 }
 
-const titleInput = $<HTMLInputElement>('#room-title');
+// 빈자리는 컴퓨터가 채우니까 한 팀에만 사람이 있어도 시작할 수 있다
+const roomOptions = (title: string, size: number) => ({ title, max: size * 2, teams: 2, teamsMustBeFilled: false });
+
+// 초대 링크·포털 "친구 초대"로 바로 들어올 때
 const createRoom = (size: number) =>
-  openLobby('방을 만드는 중…', (sdk) =>
-    // 빈자리는 컴퓨터가 채우니까 한 팀에만 사람이 있어도 시작할 수 있다
-    sdk.createRoom({ title: roomTitle(titleInput.value, sdk.user.displayName), max: size * 2, teams: 2, teamsMustBeFilled: false }),
-  );
+  openLobby('방을 만드는 중…', (sdk) => sdk.createRoom(roomOptions(`${niceName(sdk.user.displayName)}의 방`.slice(0, 40), size)));
 
 function joinByCode(raw: string) {
   const code = normalizeCode(raw);
@@ -295,68 +295,36 @@ function joinByCode(raw: string) {
   void openLobby('방에 들어가는 중…', (sdk) => sdk.joinByCode(code));
 }
 
-// ── 열린 방 목록 (메뉴에 있을 때만 3초마다 새로) ──
-const roomList = $<HTMLUListElement>('#room-list');
-let listTimer = 0;
-async function refreshRooms() {
-  clearTimeout(listTimer);
-  if (menu.classList.contains('hidden') || lobby) return;
-  const sdk = await connection;
-  if (!sdk) return;
-  try {
-    const rooms = await sdk.listRooms();
-    roomList.replaceChildren();
-    for (const r of rooms) {
-      const li = document.createElement('li');
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'room';
-      const name = document.createElement('span');
-      name.className = 'room-name';
-      name.textContent = r.title;
-      const host = document.createElement('span');
-      host.className = 'room-host';
-      host.textContent = `👑 ${niceName(r.host)}`;
-      const type = document.createElement('span');
-      type.className = 'room-type';
-      type.textContent = roomType(r.max);
-      const count = document.createElement('span');
-      count.className = 'room-count';
-      count.textContent = `${r.players}/${r.max}명`;
-      btn.append(name, host, type, count);
-      btn.title = `${r.title} — ${roomType(r.max)}, ${r.players}/${r.max}명 (누르면 들어가요)`;
-      btn.addEventListener('click', () => void openLobby('방에 들어가는 중…', (s) => s.joinLobby(r.id)));
-      li.append(btn);
-      roomList.append(li);
-    }
-    if (!rooms.length) {
-      const li = document.createElement('li');
-      li.className = 'empty';
-      li.textContent = '열린 방이 없어요. 방을 만들어 친구를 불러 보세요!';
-      roomList.append(li);
-    }
-  } catch {
-    /* 다음 번에 다시 */
-  }
-  listTimer = window.setTimeout(() => void refreshRooms(), 3000);
+// ── 방 목록·방 만들기: 포털 UI SDK(mountRooms)가 PlayHub 디자인으로 그린다 ──
+let roomsView: RoomsView | null = null;
+/** 메뉴가 보이고 방에 없을 때만 목록을 보이고 새로 받는다 */
+function syncRooms() {
+  if (!roomsView) return;
+  if (menu.classList.contains('hidden') || lobby) roomsView.hide();
+  else roomsView.show();
 }
-$('#room-refresh').addEventListener('click', () => void refreshRooms());
-new MutationObserver(() => void refreshRooms()).observe(menu, { attributes: true, attributeFilter: ['class'] });
-void refreshRooms();
-
-document.querySelectorAll<HTMLButtonElement>('[data-room]').forEach((btn) =>
-  btn.addEventListener('click', () => void createRoom(Number(btn.dataset.room))),
-);
-const codeInput = $<HTMLInputElement>('#room-code');
-codeInput.addEventListener('input', () => (codeInput.value = normalizeCode(codeInput.value)));
-codeInput.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') joinByCode(codeInput.value);
+void Promise.all([connection, uiModule]).then(([sdk, ui]) => {
+  if (!sdk || !ui) return void readySdk();
+  roomsView = ui.mountRooms<number>($<HTMLElement>('#rooms'), sdk, {
+    choices: [
+      { label: '2 : 2', value: 2 },
+      { label: '3 : 3', value: 3 },
+    ],
+    choice: 3,
+    hint: '빈자리는 컴퓨터 강아지',
+    height: 120,
+    onEscape: () => canvas.focus(),
+    onCreate: async ({ title, choice }) => enterLobby(await sdk.createRoom(roomOptions(title, choice ?? 3))),
+    onJoin: async ({ id, code }) => enterLobby(await (id ? sdk.joinLobby(id) : sdk.joinByCode(code))),
+  });
+  syncRooms();
 });
-$('#room-join').addEventListener('click', () => joinByCode(codeInput.value));
+new MutationObserver(syncRooms).observe(menu, { attributes: true, attributeFilter: ['class'] });
 
 function enterLobby(l: Lobby) {
   lobby = l;
   onlineNote.textContent = '';
+  syncRooms();
   game = null;
   sync = null;
   l.onLobby((s) => {
@@ -408,6 +376,7 @@ async function leaveOnline(note: string) {
   await l?.leave().catch(() => {});
   onlineNote.textContent = note;
   show(menu);
+  syncRooms();
 }
 
 // 판이 끝나고 방장이 대기실을 다시 열면 모두 대기실로
@@ -514,7 +483,6 @@ function closeChat() {
 
 // 초대 링크로 들어왔으면 바로 그 방으로
 if (inviteCode) {
-  codeInput.value = normalizeCode(inviteCode);
   joinByCode(inviteCode);
 } else if (createInviteRoom) void createRoom(3);
 

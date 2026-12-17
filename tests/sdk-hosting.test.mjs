@@ -46,6 +46,14 @@ test('multiplayer games draw room chat with the portal UI SDK', async () => {
   assert.deepEqual([...new Set(users)].sort(), ['bath-dodge', 'block-drop', 'mungtari', 'yacht'])
 })
 
+test('multiplayer games draw the room list with the portal UI SDK', async () => {
+  const users = []
+  for (const file of await sources(games)) {
+    if (/\bmountRooms\b/.test(await readFile(file, 'utf8'))) users.push(path.relative(games, file).split(path.sep)[0])
+  }
+  assert.deepEqual([...new Set(users)].sort(), ['bath-dodge', 'block-drop', 'mungtari', 'yacht'])
+})
+
 test('portal serves packages/game-sdk at /sdk/v1 with CORS', async () => {
   const config = await readFile(path.join(root, 'nuxt.config.ts'), 'utf8')
   assert.match(config, /new URL\('\.\/packages\/game-sdk', import\.meta\.url\)/)
