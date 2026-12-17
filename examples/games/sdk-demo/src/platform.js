@@ -1,5 +1,4 @@
-import { connectPlayHub } from '/sdk/playhub.js'
-
+// SDK 코드는 게임에 묶지 않고 포털이 내려주는 최신본(/sdk/v1/)을 받아 쓴다.
 const embedded = window.parent !== window
 // Deployment setting owned by the game developer. Never trust an arbitrary query origin.
 const allowedPlatforms = new Set(['http://127.0.0.1:3317', 'http://localhost:3317', 'http://127.0.0.1:3000', 'http://localhost:3000', 'https://plyhub.vercel.app'])
@@ -66,6 +65,7 @@ async function connect() {
   status.textContent = 'PlayHub에 연결하는 중…'
   try {
     if (!allowedPlatforms.has(platformOrigin)) throw new Error('Unregistered platform origin')
+    const { connectPlayHub } = await import(`${platformOrigin}/sdk/v1/index.js`)
     sdk = await connectPlayHub({ platformOrigin })
     if (closing) { sdk.dispose(); return }
     status.textContent = '● PlayHub 연결됨 · 종료 후 자동 저장'

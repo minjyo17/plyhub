@@ -1,10 +1,10 @@
 <script setup lang="ts">
 useHead({ title: '게임 개발 가이드 · PlayHub' })
-const connectionExample = `import { connectPlayHub } from '@playhub/game-sdk'
+const connectionExample = `// 포털 주소에서 최신 SDK를 받아 온다 (허용 목록에 있는 포털만)
+const platformOrigin = 'http://127.0.0.1:3317'
+const { connectPlayHub } = await import(\`\${platformOrigin}/sdk/v1/index.js\`)
 
-const playhub = await connectPlayHub({
-  platformOrigin: 'http://127.0.0.1:3317',
-})
+const playhub = await connectPlayHub({ platformOrigin })
 
 // 연결이 완료되면 게임의 시작 버튼을 활성화하세요.`
 const scoreExample = `// finalScore는 게임에서 계산한 최종 점수입니다.
@@ -45,7 +45,7 @@ cd examples/games/sdk-demo
 npm ci
 npm run dev</code></pre>
       <p><NuxtLink class="docs-link" to="/play/snake">Snake Garden 열기 →</NuxtLink>에서 게스트로 게임을 열고 플레이하세요. 3318 주소를 직접 열면 서버 저장이 없는 연습 모드입니다. 이미 실행 중인 서버가 있다면 중복 실행하지 않아도 됩니다.</p>
-      <p>Vite 등의 번들러 프로젝트에서는 로컬 SDK 경로로 <code>npm install /절대/경로/playhub/packages/game-sdk</code> 후 아래 import를 사용합니다. 번들러 없는 샘플은 설치한 패키지를 <code>/sdk/playhub.js</code>로 제공하고 이 경로에서 import합니다. 빌드하면 SDK 파일도 dist에 포함됩니다.</p>
+      <p>SDK 코드는 게임에 묶지 않고 <strong>포털이 내려주는 <code>/sdk/v1/index.js</code>를 실행할 때 import</strong>합니다. 포털만 배포하면 모든 게임이 최신 SDK를 씁니다. 타입 정보가 필요하면 <code>npm install /절대/경로/playhub/packages/game-sdk</code>로 설치해 타입만 가져다 씁니다.</p>
       <p>platformOrigin은 포털의 정확한 주소(프로토콜·호스트·포트)입니다. 게임 개발자가 허용할 주소를 정하며 임의 쿼리 값을 그대로 신뢰하지 않습니다. 샘플 허용 목록은 <code>src/platform.js</code>에 있습니다.</p>
     </section>
 

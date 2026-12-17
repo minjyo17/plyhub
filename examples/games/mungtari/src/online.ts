@@ -1,7 +1,6 @@
 // 친구 대전(로비 SDK 1:1)에서 주고받는 메시지. 화면 코드 없이 규칙만 둔다.
 // 강아지는 대기실 팀으로 정한다 (팀 0 콩이, 팀 1 보리). 이름은 각자 정해서 시작할 때 보낸다.
 // 판정은 시작할 때 방장이었던 쪽만 한다: 방장이 applyAction으로 계산한 결과(result)를 보내면 게스트는 그대로 따른다.
-import { filterProfanity } from '@playhub/game-sdk';
 import { ITEM_IDS, RULES, type Action, type ItemId, type MatchState, type Side } from './sim.ts';
 
 export type Names = Record<Side, string>;
@@ -33,7 +32,13 @@ export function cleanName(raw: string): string {
 // 화면에 쓸 강아지 이름: 욕설은 음식 이름으로 바꾸고 다시 NAME_MAX글자로 자른다.
 // 받은 메시지 검사(isName)는 cleanName만 본다. 상대가 예전 버전이어도 메시지를 버리지 않게.
 export function safeName(raw: string): string {
-  return cleanName(filterProfanity(cleanName(raw)));
+  return cleanName(profanityFilter(cleanName(raw)));
+}
+
+// 욕설 필터는 포털이 내려주는 SDK(filterProfanity)를 쓴다. 받기 전(연습 모드)에는 그대로 둔다.
+let profanityFilter: (text: string) => string = (text) => text;
+export function useProfanityFilter(filter: (text: string) => string) {
+  profanityFilter = filter;
 }
 
 // ── 받은 메시지 검사. 상대 게임이 보낸 값이라 모양을 확인하고 쓴다 ──

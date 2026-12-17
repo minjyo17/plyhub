@@ -8,7 +8,6 @@ const files = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/index.html', ['index.html', 'text/html; charset=utf-8']],
   ['/src/platform.js', ['src/platform.js', 'text/javascript; charset=utf-8']],
-  ['/sdk/playhub.js', ['sdk/playhub.js', 'text/javascript; charset=utf-8']],
   ['/src/main.js', ['src/main.js', 'text/javascript; charset=utf-8']],
   ['/src/engine.js', ['src/engine.js', 'text/javascript; charset=utf-8']],
   ['/src/style.css', ['src/style.css', 'text/css; charset=utf-8']],
@@ -20,9 +19,7 @@ const server = createServer(async (request, response) => {
     if (!file || !['GET', 'HEAD'].includes(request.method)) {
       response.writeHead(404); response.end('Not found'); return
     }
-    const source = file[0] === 'sdk/playhub.js' && !process.argv.includes('--dist')
-      ? fileURLToPath(import.meta.resolve('@playhub/game-sdk')) : path.join(root, file[0])
-    const data = await readFile(source)
+    const data = await readFile(path.join(root, file[0]))
     response.writeHead(200, { 'Content-Type': file[1], 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' })
     response.end(request.method === 'HEAD' ? undefined : data)
   } catch {
