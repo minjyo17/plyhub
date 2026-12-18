@@ -141,3 +141,29 @@ await board.load() // sdk.getTop(5)로 받아 그린다. 실패하면 칸 안에
 
 돌려받는 값: `load()`, `set(ranking)`(이미 받은 `getTop` 결과 그리기), `show()`, `hide()`, `state`, `destroy()`.
 직접 그리고 싶으면 `rankingModel(ranking, myUserId, limit)`으로 화면용 모델만 받아 쓸 수 있습니다.
+
+## UI SDK: 색 맞추기 (`setStyle`)
+
+색 두 개만 넘기면 칸 4개(채팅·방 목록·대기실·랭킹)가 모두 그 색이 됩니다. 버튼 위 글자, 내 줄 바탕, 바탕에 맞는 글자·테두리 색은 SDK가 계산합니다.
+
+```ts
+const ui = await import(`${platformOrigin}/sdk/v1/ui.js`)
+
+// 게임 시작할 때 한 번. 이미 붙은 칸도 바로 바뀝니다.
+ui.setStyle({ accent: '#2a9d8f', background: '#1d2540' })
+
+// 칸 하나만 다르게: mount 옵션이 setStyle보다 우선
+ui.mountLeaderboard(el, playhub, { accent: '#f07a2a' })
+
+ui.setStyle() // PlayHub 기본으로 되돌리기
+```
+
+| 값 | 설명 |
+| --- | --- |
+| `theme` | `'light'`(기본) 또는 `'dark'`. `background`를 주면 바탕 밝기로 자동 결정 |
+| `accent` | 강조색: 버튼, 내 말풍선, 내 줄, 연결 점. `'#2a9d8f'`·`'#abc'` 모양 |
+| `background` | 칸 바탕. 글자·테두리·옅은 바탕은 이 밝기에 맞춰 계산 |
+
+- 잘못된 색 코드면 `TypeError`로 바로 알려 줍니다.
+- 더 세밀하게(예: 1~3등 배지 색) 바꾸려면 게임 CSS에서 칸 요소에 CSS 변수(`--gold` 등)를 직접 넣습니다. 같은 변수를 옵션으로도 정했다면 옵션이 이깁니다.
+- 직접 그리는 게임이 같은 색을 쓰고 싶으면 `styleVars({ accent, background })`로 계산된 변수 값만 받을 수 있습니다.

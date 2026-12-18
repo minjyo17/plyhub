@@ -3,6 +3,20 @@ import type { PlayHub } from './index.js'
 /** 게스트 기본 이름(guest_7bfe306c…)을 "게스트 7bfe"로 바꾼다. 빈 이름은 "친구". */
 export declare function niceName(name: string): string
 
+/** 칸 색. 두 색만 넘기면 버튼 글자·내 줄 바탕·글자·테두리 색은 SDK가 계산한다. */
+export interface UiStyle {
+  /** 게임 배경 밝기. 'light'(기본) | 'dark'. background를 주면 바탕 밝기로 자동 결정 */
+  theme?: 'light' | 'dark'
+  /** 강조색(버튼·내 말풍선·내 줄·연결 점). '#2a9d8f' 같은 색 코드 */
+  accent?: string
+  /** 칸 바탕. '#1d2540' 같은 색 코드 */
+  background?: string
+}
+/** 게임 전체 칸의 색을 한 번에 정한다. 이미 붙은 칸도 바로 바뀐다. 인자 없이 부르면 PlayHub 기본 */
+export declare function setStyle(style?: UiStyle): void
+/** 색 옵션 → 칸에 넣을 CSS 변수 (화면 없음). 골조로 직접 그릴 때 같은 색을 쓰고 싶으면 */
+export declare function styleVars(style?: UiStyle): { theme: 'light' | 'dark'; vars: Record<string, string> }
+
 // ── 골조(headless) ──
 
 export interface ChatViewMessage {
@@ -49,7 +63,7 @@ export declare function createChat(sdk: PlayHub, options?: { /** 남겨 둘 메�
 
 // ── 완성품(PlayHub 디자인) ──
 
-export interface MountChatOptions {
+export interface MountChatOptions extends UiStyle {
   /** 게임 배경에 맞춘 밝기. 색은 PlayHub 디자인으로 고정이다. 기본 'light'. */
   theme?: 'light' | 'dark'
   /** 메시지 목록 높이 (숫자면 px, 기본 140px) */
@@ -139,7 +153,7 @@ export interface RoomsController {
 /** 방 목록·방 만들기의 상태와 동작만 제공한다. 화면을 직접 그리고 싶을 때 쓴다. */
 export declare function createRooms<C = unknown>(sdk: PlayHub, options: RoomsOptions<C>): RoomsController
 
-export interface MountRoomsOptions<C = unknown> extends RoomsOptions<C> {
+export interface MountRoomsOptions<C = unknown> extends RoomsOptions<C>, UiStyle {
   theme?: 'light' | 'dark'
   /** 칸 제목 (기본 '친구와 하기', 빈 문자열이면 제목 줄을 숨긴다) */
   title?: string
@@ -212,7 +226,7 @@ export interface WaitingModel {
 /** 로비 상태를 대기실 화면용 모델로 바꾼다 (서버와 같은 시작 조건 포함). */
 export declare function lobbyModel(state: import('./index.js').LobbyState, me: string): WaitingModel
 
-export interface MountWaitingRoomOptions {
+export interface MountWaitingRoomOptions extends UiStyle {
   theme?: 'light' | 'dark'
   /** 팀 이름·색 (팀 번호 순서). 기본 "1팀"… */
   teams?: { name: string; color?: string }[]
@@ -274,7 +288,7 @@ export interface RankingModel {
 /** getTop() 결과를 화면용 모델로 바꾼다. 직접 그리고 싶은 게임이 쓴다. */
 export declare function rankingModel(ranking: import('./index.js').Ranking | null | undefined, myUserId?: string, limit?: number): RankingModel
 
-export interface MountLeaderboardOptions {
+export interface MountLeaderboardOptions extends UiStyle {
   /** 기본 light. 어두운 게임 화면이면 dark */
   theme?: 'light' | 'dark'
   /** 몇 등까지 보일지 (1~50, 기본 5) */

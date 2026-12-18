@@ -12,6 +12,92 @@ export function niceName(name) {
   return guest ? `게스트 ${guest.toLowerCase()}` : text || '친구'
 }
 
+// ── 색 맞추기 ─────────────────────────────────────────
+// 게임은 색 두 개(accent: 강조색, background: 칸 바탕)만 넘긴다. 나머지(버튼 글자, 내 줄 바탕,
+// 글자·테두리 색)는 여기서 계산해 칸의 CSS 변수로 넣는다. 칸 4개가 같은 규칙을 쓴다.
+
+const THEME_BG = { light: '#ffffff', dark: '#1b241d' }
+const DEFAULT_ACCENT = '#6b923d' // 테마 기본 '내 줄' 색의 바탕이 되는 PlayHub 연두
+const STYLE_VARS = ['--accent', '--accent-text', '--mine', '--mine-text', '--button', '--live', '--me', '--me-line',
+  '--bg', '--text', '--muted', '--border', '--soft', '--bubble', '--input-bg', '--input-border', '--row-hover']
+
+function parseHex(value, who) {
+  const m = typeof value === 'string' ? /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(value.trim()) : null
+  if (!m) throw new TypeError(`${who}: '#2a9d8f' 같은 색 코드가 필요해요.`)
+  const h = m[1].length === 3 ? [...m[1]].map(c => c + c).join('') : m[1]
+  const n = Number.parseInt(h, 16)
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
+}
+const toHex = rgb => `#${rgb.map(v => Math.round(v).toString(16).padStart(2, '0')).join('')}`
+const isLight = rgb => 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2] > 170
+/** a를 pct% 섞은 b */
+const mix = (a, pct, b) => toHex(a.map((v, i) => v * pct / 100 + b[i] * (100 - pct) / 100))
+
+/**
+ * 색 옵션을 칸의 CSS 변수로 바꾼다 (화면 없음). 넘긴 색에 맞는 변수만 돌려준다.
+ * @param {{ theme?: 'light'|'dark', accent?: string, background?: string }} [style]
+ * @returns {{ theme: 'light'|'dark', vars: Record<string, string> }}
+ */
+export function styleVars(style = {}) {
+  const vars = {}
+  const bg = style.background ? parseHex(style.background, 'background') : null
+  const accent = style.accent ? parseHex(style.accent, 'accent') : null
+  // 바탕을 정하면 바탕 밝기로 테마를 고른다 (밝은 바탕에 어두운 테마 글자가 나오지 않게)
+  const theme = bg ? (isLight(bg) ? 'light' : 'dark') : style.theme === 'dark' ? 'dark' : 'light'
+  const dark = theme === 'dark'
+  const base = bg ?? parseHex(THEME_BG[theme], 'theme')
+  if (bg) {
+    const text = parseHex(dark ? '#eef0f4' : '#243044', 'text')
+    Object.assign(vars, {
+      '--bg': toHex(bg), '--text': toHex(text), '--muted': mix(text, 60, bg), '--border': mix(text, 16, bg),
+      '--soft': mix(text, 9, bg), '--bubble': mix(text, 9, bg), '--input-bg': mix(text, 4, bg),
+      '--input-border': mix(text, 20, bg), '--row-hover': mix(text, 6, bg),
+    })
+  }
+  if (accent) {
+    const on = isLight(accent) ? '#1d2420' : '#ffffff'
+    Object.assign(vars, { '--accent': toHex(accent), '--accent-text': on, '--mine': toHex(accent), '--mine-text': on, '--button': toHex(accent), '--live': toHex(accent) })
+  }
+  if (accent || bg) {
+    const tint = accent ?? parseHex(DEFAULT_ACCENT, 'accent')
+    Object.assign(vars, { '--me': mix(tint, dark ? 22 : 12, base), '--me-line': mix(tint, dark ? 55 : 40, base) })
+  }
+  return { theme, vars }
+}
+
+let pageStyle = {}
+const styled = new Map() // 지금 붙어 있는 칸 → 그 칸만의 색 옵션
+
+const pick = o => Object.fromEntries(['theme', 'accent', 'background'].filter(k => o?.[k] != null && o[k] !== '').map(k => [k, o[k]]))
+
+function paintStyle(container) {
+  const { theme, vars } = styleVars({ ...pageStyle, ...styled.get(container) })
+  container.dataset.theme = theme
+  for (const k of STYLE_VARS) container.style.removeProperty(k)
+  for (const [k, v] of Object.entries(vars)) container.style.setProperty(k, v)
+}
+
+/** mount…가 부른다: 칸을 등록하고 색을 입힌다. 잘못된 색이면 바로 알려 준다. */
+function trackStyle(container, options) {
+  const own = pick(options)
+  styleVars({ ...pageStyle, ...own }) // 검사만
+  styled.set(container, own)
+  paintStyle(container)
+  return () => styled.delete(container)
+}
+
+/**
+ * 게임 전체 칸의 색을 한 번에 정한다. 이미 붙은 칸도 바로 다시 칠한다.
+ * 칸마다 mount 옵션으로 넘긴 값이 이것보다 우선한다. 인자 없이 부르면 PlayHub 기본으로.
+ * @param {{ theme?: 'light'|'dark', accent?: string, background?: string }} [style]
+ */
+export function setStyle(style = {}) {
+  const next = pick(style)
+  styleVars(next) // 잘못된 색이면 여기서 TypeError
+  pageStyle = next
+  for (const c of styled.keys()) paintStyle(c)
+}
+
 const needSdk = (sdk, who) => {
   if (!sdk || typeof sdk.joinChat !== 'function' || !sdk.user) throw new TypeError(`${who}: connectPlayHub()로 받은 sdk가 필요해요.`)
 }
@@ -194,7 +280,7 @@ export function mountChat(container, sdk, options = {}) {
   const input = $('input')
   const button = $('button')
 
-  container.dataset.theme = options.theme === 'dark' ? 'dark' : 'light'
+  const untrackStyle = trackStyle(container, options)
   if (options.height) container.style.setProperty('--ph-chat-height', typeof options.height === 'number' ? `${options.height}px` : String(options.height))
   container.hidden = true
 
@@ -263,6 +349,7 @@ export function mountChat(container, sdk, options = {}) {
       input.removeEventListener('keyup', stop)
       input.removeEventListener('keypress', stop)
       root.replaceChildren()
+      untrackStyle()
       container.hidden = true
     },
   }
@@ -499,7 +586,7 @@ export function mountRooms(container, sdk, options = {}) {
   $('.hint').textContent = typeof options.hint === 'string' ? options.hint : ''
   $('h3').hidden = !$('.heading').textContent
 
-  container.dataset.theme = options.theme === 'dark' ? 'dark' : 'light'
+  const untrackStyle = trackStyle(container, options)
   if (options.height) container.style.setProperty('--ph-rooms-height', typeof options.height === 'number' ? `${options.height}px` : String(options.height))
   container.hidden = true
 
@@ -604,6 +691,7 @@ export function mountRooms(container, sdk, options = {}) {
       titleInput.removeEventListener('keydown', onTitleKey)
       codeInput.removeEventListener('keydown', onCodeKey)
       root.replaceChildren()
+      untrackStyle()
       container.hidden = true
     },
   }
@@ -740,7 +828,7 @@ export function mountWaitingRoom(container, options = {}) {
   const teamColor = t => teamInfo[t]?.color ?? DEFAULT_TEAM_COLORS[t % DEFAULT_TEAM_COLORS.length]
   const emptySlot = typeof options.emptySlot === 'function' ? options.emptySlot : () => '빈자리'
 
-  container.dataset.theme = options.theme === 'dark' ? 'dark' : 'light'
+  const untrackStyle = trackStyle(container, options)
   container.hidden = true
 
   let model = null
@@ -891,6 +979,7 @@ export function mountWaitingRoom(container, options = {}) {
       detach()
       for (const [b, f] of [[teamBtn, onTeam], [readyBtn, onReady], [startBtn, onStart], [leaveBtn, onLeave], [linkBtn, onLink], [codeBtn, onCode]]) b.removeEventListener('click', f)
       root.replaceChildren()
+      untrackStyle()
       container.hidden = true
     },
   }
@@ -976,7 +1065,7 @@ export function mountLeaderboard(container, sdk, options = {}) {
   $('.title').textContent = typeof options.title === 'string' && options.title ? options.title : `랭킹 TOP ${limit}`
   list.setAttribute('aria-label', $('.title').textContent)
 
-  container.dataset.theme = options.theme === 'dark' ? 'dark' : 'light'
+  const untrackStyle = trackStyle(container, options)
 
   const el = (tag, cls, text) => {
     const node = doc.createElement(tag)
@@ -1051,6 +1140,7 @@ export function mountLeaderboard(container, sdk, options = {}) {
       ticket++
       retry.removeEventListener('click', onRetry)
       root.replaceChildren()
+      untrackStyle()
       container.hidden = true
     },
   }
