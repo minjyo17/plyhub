@@ -1,12 +1,12 @@
 // 화면·입력·게임 루프. 규칙은 sim.ts, 그리기는 draw.ts, 컴퓨터 강아지는 bot.ts,
 // 온라인 대기실은 lobby.ts, 온라인 판 맞추기는 online.ts.
 import './style.css';
-import type { ChatView, RoomsView } from '@playhub/game-sdk/ui';
+import type { ChatView, RoomsView, WaitingRoomView } from '@playhub/game-sdk/ui';
 import { imageUrl, isSoundOn, play, preloadImages, setSoundOn, startBgm } from './assets.ts';
 import { botInput, resetBots } from './bot.ts';
 import { draw, type Fx } from './draw.ts';
-import { lobbyErrorText, niceName, startProblem, type Lobby, type LobbyState } from './lobby.ts';
-import { OnlineSync, TEAMS, onlineLineup, teamNo, teamOf } from './online.ts';
+import { lobbyErrorText, niceName, type Lobby, type LobbyState } from './lobby.ts';
+import { OnlineSync, onlineLineup } from './online.ts';
 import { connection, uiModule, createInviteRoom, embedded, inviteCode, inviteLink, reportHeight, saveScore, topRanks } from './platform.ts';
 import {
   BREEDS, BREED_NAME, H, STEP, W, createGame, scoreOf, step,
@@ -331,7 +331,6 @@ function enterLobby(l: Lobby) {
     if (lobby !== l) return;
     if (sync) sync.setPeople(s.host, s.players.map((p) => p.userId));
     maybeBackToLobby(s);
-    paintLobby(s);
     paintResultButtons();
   });
   l.onStart((info) => {
@@ -349,7 +348,7 @@ function enterLobby(l: Lobby) {
   l.onClose(() => {
     if (lobby === l) void leaveOnline('연결이 끊겼어요.');
   });
-  paintLobby(l.state);
+  void attachWaiting(l);
   show(lobbyEl);
   void openChat(l.state.code);
 }
@@ -370,6 +369,7 @@ async function backToLobby() {
 async function leaveOnline(note: string) {
   const l = lobby;
   lobby = null;
+  waitingView?.detach();
   sync = null;
   game = null;
   closeChat();
@@ -388,80 +388,24 @@ function maybeBackToLobby(s: LobbyState) {
   }
 }
 
-function paintLobby(s: LobbyState) {
-  $('#lobby-code').textContent = s.code;
-  $('#lobby-title').textContent = s.title || '대기실';
-  const size = s.max / 2;
-  for (const team of TEAMS) {
-    const ol = $<HTMLOListElement>(`#team-${team}`);
-    ol.replaceChildren();
-    const members = s.players.filter((p) => teamOf(p.team) === team);
-    for (let i = 0; i < size; i++) {
-      const p = members[i];
-      const li = document.createElement('li');
-      const name = document.createElement('span');
-      const tag = document.createElement('span');
-      tag.className = 'tag';
-      if (p) {
-        if (p.userId === lobby?.me) li.className = 'me';
-        name.textContent = `${p.userId === s.host ? '👑 ' : ''}${niceName(p.displayName)}${p.userId === lobby?.me ? ' (나)' : ''}`;
-        tag.textContent = p.ready ? '✅ 준비' : '…';
-      } else {
-        li.className = 'bot';
-        name.textContent = `${BREED_NAME[BREEDS[i % BREEDS.length]]} (컴퓨터)`;
-      }
-      li.append(name, tag);
-      ol.append(li);
-    }
-    // 정원보다 많이 들어간 팀(팀을 바꾼 경우)은 넘친 사람도 보여 준다
-    for (const p of members.slice(size)) {
-      const li = document.createElement('li');
-      li.textContent = `${niceName(p.displayName)} (자리 없음)`;
-      ol.append(li);
-    }
-  }
-  const me = s.players.find((p) => p.userId === lobby?.me);
-  const host = s.host === lobby?.me;
-  const full = (t: Team) => s.players.filter((p) => teamOf(p.team) === t).length >= size;
-  const other = me ? (teamOf(me.team) === 'red' ? 'blue' : 'red') : 'red';
-  const teamBtn = $<HTMLButtonElement>('#lobby-team');
-  teamBtn.disabled = !me || full(other);
-  teamBtn.textContent = other === 'red' ? '빨강 팀으로' : '파랑 팀으로';
-  const readyBtn = $<HTMLButtonElement>('#lobby-ready');
-  readyBtn.textContent = me?.ready ? '준비 취소' : '준비';
-  const startBtn = $<HTMLButtonElement>('#lobby-start');
-  startBtn.hidden = !host;
-  const overfull = TEAMS.some((t) => s.players.filter((p) => teamOf(p.team) === t).length > size);
-  const problem = overfull ? '한 팀에 자리가 모자라요. 팀을 바꿔 주세요.' : startProblem(s);
-  startBtn.disabled = !!problem;
-  $('#lobby-note').textContent = problem ?? (host ? '모두 준비됐어요. 시작을 눌러 주세요!' : '방장이 시작하기를 기다리는 중…');
+// ── 대기실: 포털 UI SDK(mountWaitingRoom)가 PlayHub 디자인으로 그린다 ──
+// 방 이름·초대코드·팀별 사람(빈자리는 컴퓨터 강아지)·준비·팀 바꾸기·시작·나가기
+let waitingView: WaitingRoomView | null = null;
+async function attachWaiting(l: Lobby) {
+  const [sdk, ui] = await Promise.all([connection, uiModule]);
+  if (!sdk || !ui || lobby !== l) return;
+  waitingView ??= ui.mountWaitingRoom($<HTMLElement>('#waiting'), {
+    teams: [
+      { name: '빨강 팀', color: '#e46a5a' },
+      { name: '파랑 팀', color: '#4f8fe0' },
+    ],
+    emptySlot: (_team, i) => `${BREED_NAME[BREEDS[i % BREEDS.length]]} (컴퓨터)`,
+    inviteLink: (code) => inviteLink(sdk.gameId, code),
+    onLeave: () => void leaveOnline(''),
+  });
+  waitingView.attach(l);
+  waitingView.show();
 }
-
-$('#lobby-team').addEventListener('click', () => {
-  const me = lobby?.state.players.find((p) => p.userId === lobby?.me);
-  if (!lobby || !me) return;
-  void lobby.setTeam(teamNo(teamOf(me.team) === 'red' ? 'blue' : 'red')).catch(() => {});
-});
-$('#lobby-ready').addEventListener('click', () => {
-  const me = lobby?.state.players.find((p) => p.userId === lobby?.me);
-  if (!lobby || !me) return;
-  void lobby.setReady(!me.ready).catch(() => {});
-});
-$('#lobby-start').addEventListener('click', () => {
-  void lobby?.start().catch((e) => ($('#lobby-note').textContent = lobbyErrorText(e)));
-});
-$('#lobby-leave').addEventListener('click', () => void leaveOnline(''));
-$('#lobby-copy').addEventListener('click', async () => {
-  const sdk = await connection;
-  const code = lobby?.state.code ?? '';
-  const link = sdk ? inviteLink(sdk.gameId, code) : '';
-  const text = link || code;
-  const ok = await navigator.clipboard.writeText(text).then(
-    () => true,
-    () => false,
-  );
-  $('#lobby-note').textContent = ok ? '초대 링크를 복사했어요. 친구에게 보내 주세요!' : `이 링크를 친구에게 보내 주세요: ${text}`;
-});
 
 // ── 채팅 ─────────────────────────────────────────────────
 // 방 코드를 채팅 키로 쓴다. 채팅 칸은 포털 UI SDK(mountChat)가 PlayHub 디자인으로 그린다.

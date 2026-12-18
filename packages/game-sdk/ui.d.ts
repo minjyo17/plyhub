@@ -170,3 +170,82 @@ export interface RoomsView {
 
 /** PlayHub 디자인의 방 목록·방 만들기 칸. 처음엔 숨겨져 있다. */
 export declare function mountRooms<C = unknown>(container: HTMLElement, sdk: PlayHub, options: MountRoomsOptions<C>): RoomsView
+
+// ── 대기실 ──
+
+export interface WaitingPlayer {
+  userId: string
+  /** 보여 줄 이름 (게스트는 "게스트 7bfe") */
+  name: string
+  host: boolean
+  me: boolean
+  ready: boolean
+  /** 팀 없는 방이면 null */
+  team: number | null
+}
+export interface WaitingGroup {
+  /** 팀 번호 (팀 없는 방이면 null) */
+  team: number | null
+  players: readonly WaitingPlayer[]
+  /** 남은 자리 수 */
+  open: number
+}
+export interface WaitingModel {
+  title: string
+  code: string
+  max: number
+  /** 0이면 팀 없음 */
+  teams: number
+  /** 팀 하나의 정원 (팀 없으면 max) */
+  size: number
+  players: readonly WaitingPlayer[]
+  groups: readonly WaitingGroup[]
+  mine: WaitingPlayer | null
+  isHost: boolean
+  ready: boolean
+  /** 시작할 수 없는 이유 (없으면 null) */
+  problem: string | null
+  /** 팀 바꾸기로 갈 팀 (못 가면 null) */
+  nextTeam: number | null
+}
+
+/** 로비 상태를 대기실 화면용 모델로 바꾼다 (서버와 같은 시작 조건 포함). */
+export declare function lobbyModel(state: import('./index.js').LobbyState, me: string): WaitingModel
+
+export interface MountWaitingRoomOptions {
+  theme?: 'light' | 'dark'
+  /** 팀 이름·색 (팀 번호 순서). 기본 "1팀"… */
+  teams?: { name: string; color?: string }[]
+  /** 빈자리에 보일 글자 (기본 "빈자리"). 예: 컴퓨터가 채울 자리 이름 */
+  emptySlot?: (team: number | null, index: number) => string
+  /** 팀 바꾸기 버튼 (기본 true). 게임이 직접 고르게 하면 false */
+  teamSwitch?: boolean
+  /** 초대 링크를 만든다. 없으면 "링크 복사" 버튼을 숨긴다. */
+  inviteLink?: (code: string) => string
+  /** 안내 문구를 바꾸고 싶을 때. null을 돌려주면 기본 문구 */
+  note?: (model: WaitingModel) => string | null
+  /** 나가기 버튼. 방을 나가는 정리는 게임이 한다. */
+  onLeave?: () => void
+  /** update()로 그리는 방(로비 SDK가 아닌 방)에서만 쓴다. attach(lobby)면 SDK를 바로 부른다. */
+  onReady?: (ready: boolean) => Promise<unknown> | unknown
+  onStart?: () => Promise<unknown> | unknown
+  onTeam?: (team: number) => Promise<unknown> | unknown
+}
+
+export interface WaitingRoomView {
+  /** 로비 SDK의 Lobby를 붙인다. 상태가 바뀔 때마다 다시 그린다. */
+  attach(lobby: import('./index.js').Lobby, me?: string): void
+  detach(): void
+  /** 로비 SDK가 아닌 방은 모델을 직접 넘긴다. */
+  update(model: WaitingModel): void
+  setNote(text: string | null, error?: boolean): void
+  show(): void
+  hide(): void
+  readonly model: WaitingModel | null
+  destroy(): void
+}
+
+/**
+ * PlayHub 디자인의 대기실 칸. container 안에 넣어 둔 자식 요소(게임만의 고르기 등)는 칸 가운데에 보인다.
+ */
+export declare function mountWaitingRoom(container: HTMLElement, options?: MountWaitingRoomOptions): WaitingRoomView

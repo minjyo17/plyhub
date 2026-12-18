@@ -7,7 +7,7 @@ import { planBotShot, type Difficulty } from './bot.ts';
 import { connection, uiModule, embedded, inviteCode, inviteLink, createInviteRoom, reportHeight, saveScore } from './platform.ts';
 import { safeName, niceName, lobbyErrorText, normalizeCode, parseMsg, CODE_LENGTH, EMOTES, type Emote, type Msg } from './online.ts';
 import type { Lobby, LobbyState, Player } from '@playhub/game-sdk';
-import type { ChatView, RoomsView } from '@playhub/game-sdk/ui';
+import type { ChatView, RoomsView, WaitingRoomView } from '@playhub/game-sdk/ui';
 import { img, imageUrl, isSoundOn, play, preloadImages, setSoundOn, startBgm } from './assets.ts';
 import { INK, drawBackground, drawBone, drawBubble, drawDog, drawEmoteBubble, drawFence, drawItemIcon, drawPaw } from './draw.ts';
 
@@ -525,15 +525,32 @@ function showLobby() {
   $('menu').hidden = true;
   $('result').hidden = true;
   $('lobby').hidden = false;
-  $('lobby-code').textContent = lobby.state.code;
-  $('lobby-note').textContent = '';
+  void attachWaiting(lobby);
   paintLobby();
 }
 
-const startProblem = (s: LobbyState) =>
-  s.players.length < 2 ? '친구가 들어와야 시작할 수 있어요.' : s.players.some((p) => !p.ready) ? '둘 다 준비해야 시작할 수 있어요.' : null;
+// ── 대기실: 포털 UI SDK(mountWaitingRoom)가 PlayHub 디자인으로 그린다 ──
+// 방 이름·초대코드·사람(강아지별)·준비·시작·나가기는 칸이, 강아지 고르기·이름은 게임이 칸 안에 넣는다.
+let waitingView: WaitingRoomView | null = null;
+async function attachWaiting(l: Lobby) {
+  const [sdk, ui] = await Promise.all([connection, uiModule]);
+  if (!sdk || !ui || lobby !== l) return;
+  waitingView ??= ui.mountWaitingRoom($('waiting'), {
+    teams: [
+      { name: DEFAULT_NAMES[sideOfTeam(0)], color: '#e3b341' },
+      { name: DEFAULT_NAMES[sideOfTeam(1)], color: '#8a5a3b' },
+    ],
+    teamSwitch: false, // 강아지 버튼으로 고른다
+    emptySlot: () => '친구를 기다리는 중…',
+    inviteLink: (code) => inviteLink(sdk.gameId, code),
+    note: (m) => (!m.isHost && !m.ready ? '강아지를 고르고 준비를 눌러 주세요.' : null),
+    onLeave: () => leaveOnline(''),
+  });
+  waitingView.attach(l);
+  waitingView.show();
+}
 
-// 대기실: 내 강아지(팀), 이름 칸, 친구 상태, 준비·시작 버튼
+// 대기실 칸 안의 게임 부분: 내 강아지(팀) 버튼, 이름 칸
 function paintLobby() {
   if (!lobby) return;
   const s = lobby.state;
@@ -550,22 +567,6 @@ function paintLobby() {
     if (!im.getAttribute('src')) im.src = imageUrl(side === 'left' ? 'kong-idle' : 'bori-idle');
   });
   $<HTMLInputElement>('my-name').placeholder = DEFAULT_NAMES[me];
-  const amHost = s.host === myId;
-  $('lobby-room').textContent = s.title;
-  $('lobby-title').textContent = amHost ? '강아지와 이름을 정하고 친구를 기다려요' : '친구 방에 들어왔어요!';
-  $('friend-line').textContent = friend
-    ? `${amHost ? '친구' : '👑 방장'}: ${niceName(friend.displayName)} (${DEFAULT_NAMES[foe()]}) · ${friend.ready ? '준비 완료' : '준비 중'}`
-    : '친구: 기다리는 중… 링크나 코드를 보내 주세요.';
-  const ready = $<HTMLButtonElement>('lobby-ready');
-  ready.textContent = mine?.ready ? '준비 취소' : '준비';
-  ready.classList.toggle('primary', !mine?.ready);
-  const start = $<HTMLButtonElement>('lobby-start');
-  const problem = startProblem(s);
-  start.hidden = !amHost;
-  start.disabled = !!problem;
-  $('lobby-note').textContent = amHost
-    ? problem ?? '모두 준비됐어요! 시작하기를 눌러 주세요.'
-    : mine?.ready ? '방장이 시작하면 바로 시작해요.' : '강아지를 고르고 준비를 눌러 주세요.';
 }
 
 function showOnlineResult() {
@@ -657,13 +658,7 @@ if (embedded) {
   });
 }
 new MutationObserver(syncRooms).observe($('menu'), { attributes: true, attributeFilter: ['hidden'] });
-$('lobby-leave').addEventListener('click', () => leaveOnline(''));
-const lobbyFail = (e: unknown) => ($('lobby-note').textContent = lobbyErrorText(e));
-$('lobby-start').addEventListener('click', () => void lobby?.start().catch(lobbyFail));
-$('lobby-ready').addEventListener('click', () => {
-  const mine = lobby?.state.players.find((p) => p.userId === myId);
-  if (lobby && mine) void lobby.setReady(!mine.ready).catch(lobbyFail);
-});
+const lobbyFail = (e: unknown) => waitingView?.setNote(lobbyErrorText(e), true);
 document.querySelectorAll<HTMLButtonElement>('.dog-btn').forEach((b) =>
   b.addEventListener('click', () => {
     if (!lobby || phase !== 'lobby') return;
@@ -671,34 +666,6 @@ document.querySelectorAll<HTMLButtonElement>('.dog-btn').forEach((b) =>
     if (side !== me) void lobby.setTeam(teamOf(side)).catch(lobbyFail); // 팀을 바꾸면 준비가 풀린다
   }),
 );
-// 클립보드에 넣는다. iframe에서 클립보드 API가 막히면 숨긴 입력칸을 선택해서 복사한다.
-async function copyText(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    const box = document.createElement('textarea');
-    box.value = text;
-    box.setAttribute('readonly', '');
-    box.style.cssText = 'position:fixed;opacity:0;pointer-events:none';
-    document.body.appendChild(box);
-    box.select();
-    let ok = false;
-    try { ok = document.execCommand('copy'); } catch { ok = false; }
-    box.remove();
-    return ok;
-  }
-}
-const lobbyCode = () => $('lobby-code').textContent ?? '';
-$('lobby-copy').addEventListener('click', async () => {
-  const ok = await copyText(lobbyCode());
-  $('lobby-note').textContent = ok ? '코드를 복사했어요! 친구에게 보내 주세요.' : `복사하지 못했어요. 코드 ${lobbyCode()}를 직접 알려 주세요.`;
-});
-$('lobby-link').addEventListener('click', async () => {
-  const link = lobby ? inviteLink(gameId, lobby.state.code) : '';
-  const ok = !!link && (await copyText(link));
-  $('lobby-note').textContent = ok ? '링크를 복사했어요! 친구가 누르면 바로 이 방으로 들어와요.' : '링크를 복사하지 못했어요. 코드 복사를 써 주세요.';
-});
 if (!embedded) {
   $('online-note').textContent = 'PlayHub 포털에서 열면 친구와 대전할 수 있어요';
 }

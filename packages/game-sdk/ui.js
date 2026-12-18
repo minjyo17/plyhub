@@ -608,3 +608,290 @@ export function mountRooms(container, sdk, options = {}) {
     },
   }
 }
+
+// ── 대기실 ───────────────────────────────────────────
+// 공통: 방 이름, 초대코드(링크·코드 복사), 사람 목록(팀별·빈자리), 안내 문구, 준비·시작·팀 바꾸기·나가기.
+// 게임마다 다른 것(멍타리 강아지 고르기 등)은 container 안에 자식으로 넣으면 대기실 칸 가운데(<slot>)에 보인다.
+
+/**
+ * 로비 상태를 화면용 모델로 바꾼다 (화면 없음). 서버와 같은 시작 조건으로 미리 버튼을 끄고 이유를 보여 준다.
+ * @param {import('./index.js').LobbyState} state
+ * @param {string} me 내 userId
+ */
+export function lobbyModel(state, me) {
+  const players = (state?.players ?? []).map(p => Object.freeze({
+    userId: p.userId, name: niceName(p.displayName), host: p.userId === state.host, me: p.userId === me, ready: !!p.ready,
+    team: typeof p.team === 'number' ? p.team : null,
+  }))
+  const teams = Number(state?.teams) || 0
+  const max = Number(state?.max) || players.length
+  const size = teams >= 2 ? Math.floor(max / teams) : max
+  const groups = teams >= 2
+    ? Array.from({ length: teams }, (_, t) => {
+      const members = players.filter(p => p.team === t)
+      return Object.freeze({ team: t, players: Object.freeze(members), open: Math.max(0, size - members.length) })
+    })
+    : [Object.freeze({ team: null, players: Object.freeze(players), open: Math.max(0, max - players.length) })]
+  const mine = players.find(p => p.me) ?? null
+  let problem = null
+  if (players.length < 2) problem = '친구가 1명 이상 들어와야 시작할 수 있어요.'
+  else if (teams >= 2 && groups.some(g => g.players.length > size)) problem = '한 팀에 자리가 모자라요. 팀을 바꿔 주세요.'
+  else if (players.some(p => !p.ready)) problem = '모두 준비해야 시작할 수 있어요.'
+  else if (state.teamsMustBeFilled && teams >= 2 && groups.some(g => !g.players.length)) problem = '팀마다 1명 이상 있어야 해요.'
+  // 팀 바꾸기: 다음 팀 중 자리가 남은 곳 (2팀이면 상대 팀)
+  let nextTeam = null
+  if (teams >= 2 && mine && mine.team !== null) {
+    for (let i = 1; i < teams; i++) {
+      const t = (mine.team + i) % teams
+      if (groups[t].players.length < size) { nextTeam = t; break }
+    }
+  }
+  return Object.freeze({
+    title: String(state?.title ?? ''), code: String(state?.code ?? ''), max, teams, size,
+    players: Object.freeze(players), groups: Object.freeze(groups), mine, isHost: !!mine?.host, ready: !!mine?.ready, problem, nextTeam,
+  })
+}
+
+const WAIT_CSS = `
+:host{all:initial;display:block;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Apple SD Gothic Neo','Malgun Gothic',sans-serif;
+  --bg:#fff;--border:#e2e8d8;--text:#243729;--muted:#7b876f;--soft:#f0f3eb;--accent:#294630;--accent-text:#fff;--live:#6b923d;--error:#b4472f;--me:#f6f8f1}
+:host([hidden]){display:none}
+:host([data-theme=dark]){--bg:#1b241d;--border:#304033;--text:#e8eee0;--muted:#9aa88c;--soft:#2a372c;--accent:#6b923d;--error:#f08a6c;--me:#223024}
+*{box-sizing:border-box}
+.box{background:var(--bg);border:1px solid var(--border);border-radius:14px;padding:14px;color:var(--text);font-size:12px;line-height:1.45;-webkit-font-smoothing:antialiased;text-align:left}
+.head{display:flex;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.head .titles{flex:1;min-width:140px}
+.eyebrow{display:block;font-size:10px;font-weight:700;letter-spacing:.6px;color:var(--muted)}
+h3{margin:2px 0 0;font-size:16px;font-weight:800;letter-spacing:-.3px;overflow-wrap:anywhere}
+.invite{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.code{font:800 14px ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:3px;padding:5px 9px;border-radius:8px;background:var(--soft)}
+button{border:0;border-radius:8px;padding:8px 12px;background:var(--accent);color:var(--accent-text);font:inherit;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}
+button.ghost{background:var(--soft);color:var(--text);font-weight:600}
+button.small{padding:5px 9px;font-size:11px}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible{outline:3px solid rgba(107,146,61,.45);outline-offset:2px}
+.extra{display:block}
+.groups{display:grid;gap:8px;margin:10px 0 8px}
+.groups.cols{grid-template-columns:repeat(var(--cols,2),minmax(0,1fr))}
+.group{border:1px solid var(--border);border-radius:12px;padding:8px}
+.group h4{display:flex;align-items:center;gap:6px;margin:0 2px 6px;font-size:11px;font-weight:700}
+.group h4 i{width:8px;height:8px;border-radius:50%;background:var(--team,var(--live))}
+.group h4 small{margin-left:auto;font-weight:400;color:var(--muted)}
+ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+li{display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:8px;min-height:30px}
+li.me{background:var(--me);box-shadow:inset 0 0 0 1px var(--border)}
+li .name{flex:1;min-width:0;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+li.open .name{font-weight:400;color:var(--muted)}
+.state{flex:0 0 auto;font-size:10px;font-weight:700;padding:2px 7px;border-radius:999px;background:var(--soft);color:var(--muted)}
+.state.ready{background:var(--live);color:#fff}
+.note{margin:2px 2px 10px;min-height:16px;font-size:11px;color:var(--muted)}
+.note.error{color:var(--error)}
+.actions{display:flex;gap:6px;flex-wrap:wrap}
+.actions .grow{flex:1}
+@media (max-width:420px){.groups.cols{grid-template-columns:1fr}}
+`
+
+const WAIT_TEMPLATE = `<style>${WAIT_CSS}</style><section class="box"><div class="head"><div class="titles"><span class="eyebrow">대기실</span><h3></h3></div><div class="invite"><span class="code" aria-label="초대코드"></span><button type="button" class="small link">링크 복사</button><button type="button" class="small ghost copy-code">코드 복사</button></div></div><slot class="extra"></slot><div class="groups"></div><p class="note" role="status"></p><div class="actions"><button type="button" class="ghost team">팀 바꾸기</button><button type="button" class="grow ready">준비</button><button type="button" class="grow start">시작</button><button type="button" class="ghost leave">나가기</button></div></section>`
+
+/** 클립보드에 넣는다. iframe에서 클립보드 API가 막히면 숨긴 입력칸을 선택해서 복사한다. */
+async function copyText(doc, text) {
+  try {
+    await navigator.clipboard.writeText(text)
+    return true
+  } catch {
+    const box = doc.createElement('textarea')
+    box.value = text
+    box.setAttribute('readonly', '')
+    box.style.cssText = 'position:fixed;opacity:0;pointer-events:none'
+    doc.body.append(box)
+    box.select()
+    let ok = false
+    try { ok = doc.execCommand('copy') } catch { ok = false }
+    box.remove()
+    return ok
+  }
+}
+
+const DEFAULT_TEAM_COLORS = ['#e46a5a', '#4f8fe0', '#e3b341', '#6b923d']
+
+/**
+ * PlayHub 디자인의 대기실 칸. 로비 SDK의 Lobby는 attach(lobby)로, 다른 방식의 방은 update(model)로 그린다.
+ * @param {HTMLElement} container 대기실 칸 자리. 안에 넣어 둔 자식 요소(게임만의 고르기 등)는 칸 가운데에 보인다.
+ * @param {import('./ui.js').MountWaitingRoomOptions} [options]
+ */
+export function mountWaitingRoom(container, options = {}) {
+  if (!container || typeof container.attachShadow !== 'function') throw new TypeError('mountWaitingRoom: container(HTML 요소)가 필요해요.')
+  const doc = container.ownerDocument
+  const root = container.shadowRoot ?? container.attachShadow({ mode: 'open' })
+  root.innerHTML = WAIT_TEMPLATE // 고정 템플릿뿐. 이름 등은 아래에서 textContent로만 넣는다.
+  const $ = sel => root.querySelector(sel)
+  const titleEl = $('h3')
+  const codeEl = $('.code')
+  const linkBtn = $('.link')
+  const codeBtn = $('.copy-code')
+  const groupsEl = $('.groups')
+  const noteEl = $('.note')
+  const teamBtn = $('.team')
+  const readyBtn = $('.ready')
+  const startBtn = $('.start')
+  const leaveBtn = $('.leave')
+  const teamInfo = Array.isArray(options.teams) ? options.teams : []
+  const teamName = t => teamInfo[t]?.name ?? `${t + 1}팀`
+  const teamColor = t => teamInfo[t]?.color ?? DEFAULT_TEAM_COLORS[t % DEFAULT_TEAM_COLORS.length]
+  const emptySlot = typeof options.emptySlot === 'function' ? options.emptySlot : () => '빈자리'
+
+  container.dataset.theme = options.theme === 'dark' ? 'dark' : 'light'
+  container.hidden = true
+
+  let model = null
+  let lobby = null
+  let unsubscribe = null
+  let busy = false
+  let notice = null // { text, error }
+
+  const el = (tag, cls, text) => {
+    const node = doc.createElement(tag)
+    if (cls) node.className = cls
+    if (text !== undefined) node.textContent = text
+    return node
+  }
+  const row = (p, label) => {
+    const li = el('li', p.me ? 'me' : '')
+    li.append(el('span', 'name', `${p.host ? '👑 ' : ''}${p.name}${p.me ? ' (나)' : ''}${label ? ` ${label}` : ''}`))
+    li.append(el('span', p.ready ? 'state ready' : 'state', p.ready ? '준비 완료' : '준비 중'))
+    return li
+  }
+
+  function defaultNote(m) {
+    if (m.isHost) return m.problem ?? '모두 준비됐어요. 시작을 눌러 주세요!'
+    if (!m.ready) return '준비를 눌러 주세요.'
+    return '방장이 시작하기를 기다리는 중…'
+  }
+
+  function render() {
+    if (!model) return
+    const m = model
+    titleEl.textContent = m.title || '대기실'
+    codeEl.textContent = m.code
+    linkBtn.hidden = typeof options.inviteLink !== 'function'
+    const cols = m.teams >= 2
+    groupsEl.className = cols ? 'groups cols' : 'groups'
+    groupsEl.style.setProperty('--cols', String(Math.min(m.teams || 1, 4)))
+    groupsEl.replaceChildren(...m.groups.map(g => {
+      const box = el('div', 'group')
+      if (cols) {
+        box.style.setProperty('--team', teamColor(g.team))
+        const h = el('h4')
+        h.append(el('i'), el('span', '', teamName(g.team)), el('small', '', `${Math.min(g.players.length, m.size)}/${m.size}`))
+        box.append(h)
+      }
+      const ul = el('ul')
+      g.players.forEach((p, i) => ul.append(row(p, cols && i >= m.size ? '(자리 없음)' : '')))
+      for (let i = 0; i < g.open; i++) {
+        const li = el('li', 'open')
+        li.append(el('span', 'name', emptySlot(g.team, g.players.length + i)))
+        ul.append(li)
+      }
+      box.append(ul)
+      return box
+    }))
+    const custom = typeof options.note === 'function' ? options.note(m) : null
+    noteEl.textContent = notice?.text ?? custom ?? defaultNote(m)
+    noteEl.classList.toggle('error', !!notice?.error)
+    teamBtn.hidden = !(m.teams >= 2 && options.teamSwitch !== false && m.mine)
+    teamBtn.disabled = busy || m.nextTeam === null // 팀을 바꾸면 서버가 준비를 푼다
+    teamBtn.textContent = m.nextTeam !== null && m.teams === 2 ? `${teamName(m.nextTeam)}으로` : '팀 바꾸기'
+    readyBtn.hidden = !m.mine
+    readyBtn.disabled = busy
+    readyBtn.textContent = m.ready ? '준비 취소' : '준비'
+    readyBtn.className = m.ready ? 'grow ready ghost' : 'grow ready'
+    startBtn.hidden = !m.isHost
+    startBtn.disabled = busy || !!m.problem
+    leaveBtn.disabled = false
+  }
+
+  /** 버튼 동작: 잠그고 실행, 실패하면 문구 */
+  async function act(fn) {
+    if (busy) return
+    busy = true
+    notice = null
+    render()
+    try {
+      await fn()
+    } catch (e) {
+      notice = { text: typeof e === 'string' ? e : roomErrorText(e), error: true }
+    } finally {
+      busy = false
+      render()
+    }
+  }
+  const flash = text => {
+    notice = { text, error: false }
+    render()
+    setTimeout(() => { if (notice?.text === text) { notice = null; render() } }, 2500)
+  }
+  async function copy(text, ok) {
+    if (await copyText(doc, text)) flash(ok)
+    else flash(text) // 복사가 막히면 글자로 보여 준다 (직접 복사하게)
+  }
+
+  const onTeam = () => {
+    if (!model || model.nextTeam === null) return
+    const t = model.nextTeam
+    void act(() => lobby ? lobby.setTeam(t) : options.onTeam?.(t))
+  }
+  const onReady = () => {
+    if (!model) return
+    const next = !model.ready
+    void act(() => lobby ? lobby.setReady(next) : options.onReady?.(next))
+  }
+  const onStart = () => void act(() => lobby ? lobby.start() : options.onStart?.())
+  const onLeave = () => void options.onLeave?.()
+  const onLink = () => { if (model && options.inviteLink) void copy(options.inviteLink(model.code), '링크를 복사했어요! 친구가 누르면 바로 이 방으로 들어와요.') }
+  const onCode = () => { if (model) void copy(model.code, '코드를 복사했어요.') }
+  teamBtn.addEventListener('click', onTeam)
+  readyBtn.addEventListener('click', onReady)
+  startBtn.addEventListener('click', onStart)
+  leaveBtn.addEventListener('click', onLeave)
+  linkBtn.addEventListener('click', onLink)
+  codeBtn.addEventListener('click', onCode)
+
+  function detach() {
+    unsubscribe?.()
+    unsubscribe = null
+    lobby = null
+  }
+
+  return {
+    /** 로비 SDK의 Lobby를 붙인다. 상태가 바뀔 때마다 다시 그린다. */
+    attach(l, me = l?.me) {
+      detach()
+      if (!l || typeof l.onLobby !== 'function') throw new TypeError('attach: Lobby가 필요해요.')
+      lobby = l
+      notice = null
+      const draw = s => { if (lobby === l) { model = lobbyModel(s, me); render() } }
+      unsubscribe = l.onLobby(draw)
+      draw(l.state)
+    },
+    detach,
+    /** 로비 SDK가 아닌 방(예: 서버 진행 방)은 lobbyModel 모양의 모델을 직접 넘긴다. */
+    update(next) {
+      model = next
+      render()
+    },
+    /** 게임이 직접 알려 줄 문구 (null이면 기본 안내로) */
+    setNote(text, error = false) {
+      notice = text ? { text: String(text), error } : null
+      render()
+    },
+    show() { container.hidden = false },
+    hide() { container.hidden = true },
+    get model() { return model },
+    destroy() {
+      detach()
+      for (const [b, f] of [[teamBtn, onTeam], [readyBtn, onReady], [startBtn, onStart], [leaveBtn, onLeave], [linkBtn, onLink], [codeBtn, onCode]]) b.removeEventListener('click', f)
+      root.replaceChildren()
+      container.hidden = true
+    },
+  }
+}

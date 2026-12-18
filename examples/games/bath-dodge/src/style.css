@@ -66,16 +66,6 @@ h1, h2 { margin: 0 0 6px; font-size: 30px; font-weight: 900; }
 .modes button:disabled { opacity: .45; cursor: default; transform: none; }
 .card.wide { width: min(620px, 100%); }
 .code { letter-spacing: 3px; font-size: 20px; }
-.teams { display: flex; gap: 12px; margin: 6px 0; }
-.team { flex: 1; border: 3px solid #4a3428; border-radius: 14px; padding: 6px 10px 8px; text-align: left; }
-.team h3 { margin: 0 0 4px; font-size: 15px; text-align: center; }
-.team.red { background: #ffe5dc; }
-.team.blue { background: #dcecff; }
-.team ol { list-style: none; margin: 0; padding: 0; font-size: 14px; }
-.team li { display: flex; justify-content: space-between; gap: 6px; padding: 4px 6px; border-radius: 8px; }
-.team li.me { background: rgba(255, 255, 255, .7); font-weight: 800; }
-.team li.bot { color: #9a8575; }
-.team li .tag { font-size: 12px; white-space: nowrap; }
 
 /* 방 채팅 칸: 모양은 포털 UI SDK(PlayHub 디자인)가 정한다. 게임은 자리만 잡는다. */
 .chat { margin-top: 10px; }

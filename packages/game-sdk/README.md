@@ -89,3 +89,29 @@ rooms.hide() // 방에 들어가면: 숨기고 새로고침 멈춤
 - `onCreate`·`onJoin`이 실패(throw)하면 SDK 오류 코드를 문구로 바꿔 칸 안에 보여 줍니다. 그동안 버튼은 잠깁니다.
 - 옵션: `theme`, `title`(칸 제목, 빈 문자열이면 숨김), `hint`, `choices`/`choice`, `roomType`(목록의 게임 타입 글자), `height`(목록 높이, `--ph-rooms-height`), `onEscape`.
 - 화면을 직접 그리려면 골조 `createRooms(playhub, { onCreate, onJoin })`를 씁니다. `subscribe`로 `{ status, rooms, busy, error }`를 받습니다.
+
+### UI SDK: 대기실 칸 (`mountWaitingRoom`)
+
+같은 `/sdk/v1/ui.js`에 있습니다. 방 이름, 초대코드(링크·코드 복사), 사람 목록(팀별·빈자리·방장·준비 상태), 안내 문구, 준비·시작·팀 바꾸기·나가기를 PlayHub 디자인으로 그립니다.
+시작할 수 있는지는 서버와 같은 조건으로 미리 계산해 버튼을 끄고 이유를 보여 줍니다(서버가 다시 확인합니다).
+
+```html
+<section id="waiting">
+  <!-- 게임만의 고르기(예: 강아지 고르기)는 여기 자식으로 넣으면 칸 가운데에 보입니다 -->
+</section>
+```
+
+```ts
+const waiting = ui.mountWaitingRoom(document.getElementById('waiting')!, {
+  teams: [{ name: '빨강 팀', color: '#e46a5a' }, { name: '파랑 팀', color: '#4f8fe0' }],
+  emptySlot: (team, i) => '컴퓨터',           // 빈자리 글자 (기본 "빈자리")
+  inviteLink: code => `${platformOrigin}/play/${playhub.gameId}?room=${code}`,
+  onLeave: () => leaveRoom(),                  // 방을 나가는 정리는 게임이 한다
+})
+waiting.attach(lobby) // 로비 SDK의 Lobby: 준비·시작·팀 바꾸기를 SDK로 바로 부른다
+waiting.show()
+```
+
+- 로비 SDK가 아닌 방(야추처럼 서버가 진행하는 방)은 `update(lobbyModel(상태, 내 userId))`로 그리고 `onReady`·`onStart`·`onTeam`을 넘깁니다.
+- 옵션: `theme`, `teams`, `emptySlot`, `teamSwitch`(게임이 직접 팀을 고르게 하면 `false`), `inviteLink`, `note`(안내 문구 바꾸기), `onLeave`.
+- 게임이 알릴 문구는 `setNote(text, error)`로 칸 안에 보여 줍니다.
