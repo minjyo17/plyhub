@@ -5,29 +5,51 @@ useHead({ title: 'UI SDK 가이드 · PlayHub' })
 
 type Theme = 'light' | 'dark'
 const theme = ref<Theme>('light')
-const brand = ref(false)
+// 미리 보기 색. null이면 PlayHub 기본 색. 게임은 아래 colorVars와 같은 CSS 변수를 칸에 넣으면 된다.
+const color = ref<string | null>(null)
+const PRESETS = [
+  { name: '보라', value: '#7a5cf0' },
+  { name: '주황', value: '#f07a2a' },
+  { name: '청록', value: '#2a9d8f' },
+  { name: '빨강', value: '#e0475b' },
+  { name: '파랑', value: '#3b7ddd' },
+]
+const picker = computed({
+  get: () => color.value ?? '#294630',
+  set: (v: string) => { color.value = v },
+})
 const chatEl = ref<HTMLElement>()
 const roomsEl = ref<HTMLElement>()
 const waitEl = ref<HTMLElement>()
 const rankEl = ref<HTMLElement>()
 const cleanups: Array<() => void> = []
 
-// 미리 보기에서 "게임 색 입히기"를 켜면 칸에 넣는 CSS 변수 (게임 CSS에서 하는 것과 같다)
-const BRAND: Record<string, string> = { '--accent': '#7a5cf0', '--mine': '#7a5cf0', '--button': '#7a5cf0', '--live': '#9b7ff5', '--me': '#f1ecff', '--me-line': '#cbbcfa' }
-const BRAND_DARK: Record<string, string> = { '--accent': '#9b7ff5', '--mine': '#7a5cf0', '--button': '#9b7ff5', '--live': '#b6a1fa', '--me': '#2d2546', '--me-line': '#5a4a99' }
+// 밝은 색이면 그 위 글자를 어둡게 (노랑 버튼에 흰 글자 방지)
+function textOn(hex: string) {
+  const n = Number.parseInt(hex.slice(1), 16)
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255]
+  return 0.299 * r + 0.587 * g + 0.114 * b > 170 ? '#1d2420' : '#fff'
+}
+// 고른 색 하나로 칸에 넣을 CSS 변수를 만든다 (게임 CSS에서 하는 것과 같다)
+function colorVars(c: string, t: Theme): Record<string, string> {
+  const base = t === 'dark' ? '#1b241d' : '#fff'
+  return {
+    '--accent': c, '--accent-text': textOn(c), '--mine': c, '--mine-text': textOn(c), '--button': c, '--live': c,
+    '--me': `color-mix(in srgb, ${c} ${t === 'dark' ? 22 : 12}%, ${base})`,
+    '--me-line': `color-mix(in srgb, ${c} ${t === 'dark' ? 55 : 40}%, ${base})`,
+  }
+}
+const VAR_NAMES = Object.keys(colorVars('#000000', 'light'))
 
 function paint() {
   for (const el of [chatEl.value, roomsEl.value, waitEl.value, rankEl.value]) {
     if (!el) continue
     el.dataset.theme = theme.value
-    const vars = theme.value === 'dark' ? BRAND_DARK : BRAND
-    for (const [k, v] of Object.entries(vars)) {
-      if (brand.value) el.style.setProperty(k, v)
-      else el.style.removeProperty(k)
-    }
+    for (const k of VAR_NAMES) el.style.removeProperty(k)
+    if (color.value) for (const [k, v] of Object.entries(colorVars(color.value, theme.value))) el.style.setProperty(k, v)
   }
 }
-watch([theme, brand], paint)
+watch([theme, color], paint)
 
 onMounted(async () => {
   const ui = await import('../../../packages/game-sdk/ui.js')
@@ -167,9 +189,16 @@ const slotExample = `<!-- 대기실 칸 안에 자식으로 넣으면 칸 가운
   <div class="dog-picker">…게임만의 강아지 고르기…</div>
 </section>`
 
-const colorExample = `/* 게임 CSS: 칸(container)에 CSS 변수를 주면 색이 바뀐다 */
-#ranking, #rooms, #waiting { --accent: #7a5cf0; --me: #f1ecff; --me-line: #cbbcfa; }
-#chat { --mine: #7a5cf0; --button: #7a5cf0; }`
+const colorExample = computed(() => {
+  const c = color.value ?? '#7a5cf0'
+  const me = theme.value === 'dark' ? 22 : 12
+  return `/* 게임 CSS: 칸(container)에 CSS 변수를 주면 색이 바뀐다. 색은 아무거나 OK */
+#ranking, #rooms, #waiting {
+  --accent: ${c};
+  --me: color-mix(in srgb, ${c} ${me}%, ${theme.value === 'dark' ? '#1b241d' : 'white'}); /* 내 줄 바탕 */
+}
+#chat { --mine: ${c}; --button: ${c}; }`
+})
 
 const headlessExample = `// 화면은 직접 그리고, 상태와 동작만 SDK에서 받는다
 const chat = ui.createChat(playhub)
@@ -215,7 +244,16 @@ const model = ui.rankingModel(await playhub.getTop(10), playhub.user.userId, 10)
           <button type="button" role="radio" :aria-checked="theme === 'light'" :class="{ on: theme === 'light' }" @click="theme = 'light'">밝은 테마</button>
           <button type="button" role="radio" :aria-checked="theme === 'dark'" :class="{ on: theme === 'dark' }" @click="theme = 'dark'">어두운 테마</button>
         </div>
-        <label class="ui-check"><input v-model="brand" type="checkbox"> 게임 색 입혀 보기 (보라)</label>
+        <div class="ui-colors" role="group" aria-label="게임 색 고르기">
+          <span class="ui-colors-label">게임 색</span>
+          <button type="button" class="swatch base" :class="{ on: !color }" :aria-pressed="!color" title="PlayHub 기본" @click="color = null">기본</button>
+          <button v-for="p in PRESETS" :key="p.value" type="button" class="swatch" :class="{ on: color === p.value }" :style="{ background: p.value }" :aria-pressed="color === p.value" :aria-label="p.name" :title="p.name" @click="color = p.value" />
+          <label class="swatch pick" :class="{ on: color && !PRESETS.some(p => p.value === color) }" title="직접 고르기">
+            <input v-model="picker" type="color" aria-label="색 직접 고르기">
+            <span aria-hidden="true">+</span>
+          </label>
+          <code v-if="color" class="ui-hex">{{ color }}</code>
+        </div>
       </div>
       <div class="ui-stage" :class="theme">
         <figure><figcaption>채팅 · mountChat</figcaption><section ref="chatEl" /></figure>
@@ -278,7 +316,7 @@ const model = ui.rankingModel(await playhub.getTop(10), playhub.user.userId, 10)
 
       <div class="docs-card">
         <div class="docs-section-heading"><h3>3단계 · 색 바꾸기 (CSS 변수)</h3><span class="docs-badge optional">선택</span></div>
-        <p>칸 요소에 CSS 변수를 주면 칸 안의 색이 바뀌어요. 위 미리 보기의 <strong>게임 색 입혀 보기</strong>가 이 방법이에요. 레이아웃·글꼴·간격은 바뀌지 않아서 PlayHub 모양은 유지돼요.</p>
+        <p>칸 요소에 CSS 변수를 주면 칸 안의 색이 바뀌어요. <strong>색은 아무거나 넣을 수 있어요.</strong> 위 미리 보기의 <strong>게임 색</strong>에서 골라 보면 아래 코드도 그 색으로 바뀌어요. 레이아웃·글꼴·간격은 바뀌지 않아서 PlayHub 모양은 유지돼요.</p>
         <pre tabindex="0" class="docs-code"><code>{{ colorExample }}</code></pre>
         <div class="ui-table vars" role="table" aria-label="칸별 CSS 변수">
           <div role="row" class="head"><span role="columnheader">변수</span><span role="columnheader">쓰는 칸</span><span role="columnheader">뜻</span></div>
@@ -330,7 +368,15 @@ const model = ui.rankingModel(await playhub.getTop(10), playhub.user.userId, 10)
 .ui-seg { display: inline-flex; padding: 3px; border-radius: 9px; background: #eceff5; }
 .ui-seg button { border: 0; background: none; padding: 7px 14px; border-radius: 7px; font: inherit; font-size: 13px; font-weight: 650; color: #5d6679; cursor: pointer; }
 .ui-seg button.on { background: #fff; color: #243729; box-shadow: 0 1px 3px rgba(0, 0, 0, .08); }
-.ui-check { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: #4c566a; cursor: pointer; }
+.ui-colors { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ui-colors-label { font-size: 13px; font-weight: 650; color: #4c566a; margin-right: 2px; }
+.swatch { position: relative; width: 26px; height: 26px; padding: 0; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px #d5d9e2; cursor: pointer; overflow: hidden; }
+.swatch.on { box-shadow: 0 0 0 2px #243044; }
+.swatch.base { width: auto; padding: 0 10px; border-radius: 13px; background: #294630; color: #fff; font-size: 11px; font-weight: 700; }
+.swatch.pick { display: grid; place-items: center; background: conic-gradient(#e0475b, #f0c02a, #2a9d8f, #3b7ddd, #7a5cf0, #e0475b); }
+.swatch.pick span { width: 16px; height: 16px; border-radius: 50%; background: #fff; display: grid; place-items: center; font-size: 13px; font-weight: 700; line-height: 1; color: #243044; }
+.swatch.pick input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.ui-hex { padding: 2px 6px; background: #f0edf8; border-radius: 4px; color: #5b4c8a; font-size: 12px; }
 .ui-stage { margin-top: 16px; padding: 24px; border-radius: 14px; background: #f3f5ee; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; align-items: start; transition: background .2s; }
 .ui-stage.dark { background: #141b15; }
 .ui-stage figure { margin: 0; min-width: 0; }
