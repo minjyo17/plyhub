@@ -1,4 +1,12 @@
 <script setup lang="ts">
+const sampleRun = `# 터미널 1 · 저장소 루트
+npm run backend:up
+npm run dev -- --host 127.0.0.1 --port 3317
+
+# 터미널 2 · 저장소 루트에서 시작
+cd examples/games/sdk-demo
+npm ci
+npm run dev`
 definePageMeta({ docs: true })
 useHead({ title: '게임 개발 가이드 · PlayHub' })
 const connectionExample = `// 포털 주소에서 최신 SDK를 받아 온다 (허용 목록에 있는 포털만)
@@ -38,14 +46,7 @@ const { records, myRecord } = await playhub.getTop(10)
 
     <section class="docs-card">
       <h2>샘플부터 실행해 보세요.</h2>
-      <pre tabindex="0" class="docs-code"><code># 터미널 1 · 저장소 루트
-npm run backend:up
-npm run dev -- --host 127.0.0.1 --port 3317
-
-# 터미널 2 · 저장소 루트에서 시작
-cd examples/games/sdk-demo
-npm ci
-npm run dev</code></pre>
+      <DocsCode :code="sampleRun" lang="bash" />
       <p><NuxtLink class="docs-link" to="/play/snake">Snake Garden 열기 →</NuxtLink>에서 게스트로 게임을 열고 플레이하세요. 3318 주소를 직접 열면 서버 저장이 없는 연습 모드입니다. 이미 실행 중인 서버가 있다면 중복 실행하지 않아도 됩니다.</p>
       <p>SDK 코드는 게임에 묶지 않고 <strong>포털이 내려주는 <code>/sdk/v1/index.js</code>를 실행할 때 import</strong>합니다. 포털만 배포하면 모든 게임이 최신 SDK를 씁니다. 타입 정보가 필요하면 <code>npm install /절대/경로/playhub/packages/game-sdk</code>로 설치해 타입만 가져다 씁니다.</p>
       <p>platformOrigin은 포털의 정확한 주소(프로토콜·호스트·포트)입니다. 게임 개발자가 허용할 주소를 정하며 임의 쿼리 값을 그대로 신뢰하지 않습니다. 샘플 허용 목록은 <code>src/platform.js</code>에 있습니다.</p>
@@ -66,18 +67,18 @@ npm run dev</code></pre>
       <div class="docs-card">
         <div class="docs-section-heading"><h3>01. 플랫폼 연결 준비</h3><span class="docs-badge done">구현됨</span></div>
         <p>PlayHub에서 게임이 실행되면 SDK 연결을 기다립니다. 연결에 실패하면 안내와 재시도를 제공하세요.</p>
-        <pre tabindex="0" class="docs-code" aria-label="SDK 연결 예시"><code>{{ connectionExample }}</code></pre>
+        <DocsCode :code="connectionExample" label="SDK 연결 예시" />
       </div>
       <div class="docs-card">
         <div class="docs-section-heading"><h3>02. 게임 종료 후 점수 제출</h3><span class="docs-badge done">구현됨</span></div>
         <p>종료 시 최종 점수를 한 번 제출합니다. 요청 중에는 중복 제출을 막고, 실패하면 점수를 보관해 재시도할 수 있게 합니다.</p>
-        <pre tabindex="0" class="docs-code" aria-label="점수 제출과 실패 처리 예시"><code>{{ scoreExample }}</code></pre>
+        <DocsCode :code="scoreExample" label="점수 제출과 실패 처리 예시" />
         <p class="docs-callout">초기 점수 규칙: 0부터 1,000,000,000까지의 정수, 높은 점수가 상위, 사용자별 최고 기록 유지. 서버 저장 여부가 불확실한 오류에서도 재시도할 수 있게 최종 점수를 남겨 두세요.</p>
       </div>
       <div class="docs-card">
         <div class="docs-section-heading"><h3>03. 랭킹 표시하기</h3><span class="docs-badge optional">선택 기능</span></div>
         <p>게임 화면에 랭킹을 넣고 싶을 때 사용합니다. 조회 실패가 게임 진행이나 이미 완료한 점수 저장을 취소하지 않도록 분리하세요.</p>
-        <pre tabindex="0" class="docs-code" aria-label="랭킹 조회 예시"><code>{{ rankingExample }}</code></pre>
+        <DocsCode :code="rankingExample" label="랭킹 조회 예시" />
       </div>
     </section>
 

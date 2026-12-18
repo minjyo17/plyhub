@@ -81,7 +81,7 @@ const tree = `playhub/
       <p class="eyebrow">게임 개발자 입장에서 검증하기</p>
       <h2 id="sample-title">샘플 게임은 독립 프로젝트로 둡니다.</h2>
       <p>같은 저장소의 <code>examples/games/sdk-demo/</code>를 권장합니다. 게임 자체의 실행·빌드 환경을 두고, Nuxt의 내부 코드 대신 공개 게임 SDK만 사용합니다.</p>
-      <pre tabindex="0" class="docs-code" aria-label="권장 프로젝트 구조"><code>{{ tree }}</code></pre>
+      <DocsCode :code="tree" lang="text" label="권장 프로젝트 구조" />
       <p>로컬에서는 포털과 게임을 서로 다른 포트로 실행하고, 포털에 샘플 게임 URL을 등록해 테스트합니다. 배포할 때도 별도 주소를 사용할 수 있으며, 필요하면 게임만 다른 저장소로 옮길 수 있습니다.</p>
       <p class="docs-muted">공개 SDK는 로컬 패키지로 제공하며 npm 배포는 아직 하지 않았습니다. 게임 등록은 코드와 환경 설정으로 관리합니다. 샘플은 실제 종료 점수를 playhub-snake 리더보드에 저장합니다.</p>
     </section>

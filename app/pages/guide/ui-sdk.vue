@@ -279,23 +279,23 @@ const model = ui.rankingModel(await playhub.getTop(10), playhub.user.userId, 10)
       <div class="docs-card">
         <div class="docs-section-heading"><h3>01. UI SDK 받아 오기</h3><span class="docs-badge done">구현됨</span></div>
         <p>기능 SDK(<code>/sdk/v1/index.js</code>)와 같은 방식이에요. 게임 빌드에 넣지 않고 실행할 때 포털에서 받아요.</p>
-        <pre tabindex="0" class="docs-code"><code>{{ loadExample }}</code></pre>
+        <DocsCode :code="loadExample" lang="ts" />
       </div>
       <div class="docs-card">
         <div class="docs-section-heading"><h3>02. 자리 만들기</h3><span class="docs-badge done">구현됨</span></div>
         <p>빈 요소 하나만 두면 돼요. 칸은 그 안의 Shadow DOM에 그려져서 게임 CSS와 섞이지 않아요.</p>
-        <pre tabindex="0" class="docs-code"><code>{{ htmlExample }}</code></pre>
+        <DocsCode :code="htmlExample" lang="html" />
       </div>
       <div class="docs-card">
         <div class="docs-section-heading"><h3>03. 칸 붙이기</h3><span class="docs-badge done">구현됨</span></div>
         <p><strong>채팅</strong>: 방 코드로 열고 닫기만 하면 돼요.</p>
-        <pre tabindex="0" class="docs-code"><code>{{ chatExample }}</code></pre>
+        <DocsCode :code="chatExample" lang="ts" />
         <p><strong>방 목록</strong>: 방을 실제로 만들고 들어가는 일은 게임이 <code>onCreate</code>·<code>onJoin</code>에서 해요. 실패하면 오류를 칸 안에 문구로 보여 줘요.</p>
-        <pre tabindex="0" class="docs-code"><code>{{ roomsExample }}</code></pre>
+        <DocsCode :code="roomsExample" lang="ts" />
         <p><strong>대기실</strong>: 로비 SDK 방이면 <code>attach(lobby)</code> 한 줄로 끝나요. 서버가 진행하는 방은 <code>update(lobbyModel(상태, 내 userId))</code>로 그리고 <code>onReady</code>·<code>onStart</code>·<code>onTeam</code>을 넘겨요.</p>
-        <pre tabindex="0" class="docs-code"><code>{{ waitExample }}</code></pre>
+        <DocsCode :code="waitExample" lang="ts" />
         <p><strong>랭킹</strong>: 점수 저장은 게임이, 목록은 칸이 그려요.</p>
-        <pre tabindex="0" class="docs-code"><code>{{ rankExample }}</code></pre>
+        <DocsCode :code="rankExample" lang="ts" />
       </div>
     </section>
 
@@ -312,7 +312,7 @@ const model = ui.rankingModel(await playhub.getTop(10), playhub.user.userId, 10)
       <div class="docs-card">
         <div class="docs-section-heading"><h3>2단계 · 자리·문구·게임 요소</h3><span class="docs-badge done">기본</span></div>
         <p>칸의 <strong>바깥</strong>(폭·여백·위치)은 게임 CSS로 정해요. 목록 높이는 CSS 변수로도 정할 수 있어요.</p>
-        <pre tabindex="0" class="docs-code"><code>{{ placeExample }}</code></pre>
+        <DocsCode :code="placeExample" lang="css" />
         <p>글자는 옵션으로 바꿔요.</p>
         <ul class="ui-list">
           <li><strong>방 목록</strong>: <code>title</code>(칸 제목), <code>hint</code>, <code>choices</code>(게임 타입 버튼), <code>roomType</code>(목록의 타입 글자)</li>
@@ -321,14 +321,14 @@ const model = ui.rankingModel(await playhub.getTop(10), playhub.user.userId, 10)
           <li><strong>채팅</strong>: <code>height</code>, <code>onEscape</code></li>
         </ul>
         <p>대기실에 게임만의 고르기 화면(예: 강아지 고르기)이 필요하면, 칸 안에 자식으로 넣으세요. 칸 가운데에 그대로 보여요.</p>
-        <pre tabindex="0" class="docs-code"><code>{{ slotExample }}</code></pre>
+        <DocsCode :code="slotExample" lang="html" />
       </div>
 
       <div class="docs-card">
         <div class="docs-section-heading"><h3>3단계 · 색 바꾸기 (색 두 개)</h3><span class="docs-badge done">추천</span></div>
         <p><strong>강조색(<code>accent</code>)과 칸 바탕(<code>background</code>) 두 개만 넘기면 돼요.</strong> 색은 아무거나 넣을 수 있어요. 버튼 위 글자, 내 줄 바탕, 바탕에 맞는 글자·테두리 색은 SDK가 계산해요. 바탕을 주면 밝기에 맞춰 테마도 알아서 골라요.</p>
         <p>위 미리 보기의 <strong>게임 색</strong>과 <strong>칸 바탕</strong>에서 골라 보면 아래 코드가 그 색으로 바뀌어요. 미리 보기도 이 코드 그대로 칠한 거예요.</p>
-        <pre tabindex="0" class="docs-code"><code>{{ colorExample }}</code></pre>
+        <DocsCode :code="colorExample" lang="ts" />
         <p class="docs-callout">레이아웃·글꼴·간격은 바뀌지 않아서 PlayHub 모양은 유지돼요. 색 코드는 <code>#2a9d8f</code>나 <code>#abc</code> 모양으로 넣어요. 잘못 넣으면 바로 오류로 알려 줘요.</p>
       </div>
 
@@ -351,7 +351,7 @@ const model = ui.rankingModel(await playhub.getTop(10), playhub.user.userId, 10)
       <div class="docs-card">
         <div class="docs-section-heading"><h3>5단계 · 직접 그리기 (골조)</h3><span class="docs-badge optional">선택</span></div>
         <p>모양을 완전히 다르게 하고 싶으면 완성품 대신 골조를 쓰세요. 연결·재연결·순서 꼬임·게스트 이름 정리 같은 어려운 부분은 골조가 하고, 화면만 게임이 그려요.</p>
-        <pre tabindex="0" class="docs-code"><code>{{ headlessExample }}</code></pre>
+        <DocsCode :code="headlessExample" lang="ts" />
         <p class="docs-callout">직접 그릴 때 다른 사람이 쓴 글(채팅·방 이름·닉네임)은 꼭 <code>textContent</code>로 넣으세요. <code>innerHTML</code>은 쓰지 마세요.</p>
       </div>
     </section>
