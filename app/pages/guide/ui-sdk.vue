@@ -37,47 +37,20 @@ const waitEl = ref<HTMLElement>()
 const rankEl = ref<HTMLElement>()
 const cleanups: Array<() => void> = []
 
-const isLight = (hex: string) => {
-  const n = Number.parseInt(hex.slice(1), 16)
-  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255]
-  return 0.299 * r + 0.587 * g + 0.114 * b > 170
-}
-// 밝은 색이면 그 위 글자를 어둡게 (노랑 버튼에 흰 글자 방지)
-const textOn = (hex: string) => isLight(hex) ? '#1d2420' : '#fff'
-const mix = (c: string, pct: number, base: string) => `color-mix(in srgb, ${c} ${pct}%, ${base})`
-// 칸 바탕 하나로 바탕·테두리·글자 변수를 만든다. 바탕이 밝으면 글자는 어둡게, 어두우면 밝게.
-function bgVars(b: string): Record<string, string> {
-  const text = isLight(b) ? '#243044' : '#eef0f4'
-  return {
-    '--bg': b, '--text': text, '--muted': mix(text, 60, b), '--border': mix(text, 16, b), '--soft': mix(text, 9, b),
-    '--bubble': mix(text, 9, b), '--input-bg': mix(text, 4, b), '--input-border': mix(text, 20, b), '--row-hover': mix(text, 6, b),
-  }
-}
-// 고른 색 하나로 칸에 넣을 CSS 변수를 만든다 (게임 CSS에서 하는 것과 같다)
-function colorVars(c: string, t: Theme, b: string | null): Record<string, string> {
-  const base = b ?? (t === 'dark' ? '#1b241d' : '#fff')
-  const dark = b ? !isLight(b) : t === 'dark'
-  return {
-    '--accent': c, '--accent-text': textOn(c), '--mine': c, '--mine-text': textOn(c), '--button': c, '--live': c,
-    '--me': mix(c, dark ? 22 : 12, base),
-    '--me-line': mix(c, dark ? 55 : 40, base),
-  }
-}
-const VAR_NAMES = [...Object.keys(colorVars('#000000', 'light', null)), ...Object.keys(bgVars('#000000'))]
-
+// 미리 보기 색은 게임과 똑같이 ui.setStyle()로 넣는다. 바탕을 고르면 테마는 바탕 밝기로 정해진다.
+type Ui = typeof import('../../../packages/game-sdk/ui.js')
+let ui: Ui | null = null
+const shownTheme = ref<Theme>('light') // 미리 보기 판 색 (setStyle이 고른 테마)
 function paint() {
-  for (const el of [chatEl.value, roomsEl.value, waitEl.value, rankEl.value]) {
-    if (!el) continue
-    el.dataset.theme = theme.value
-    for (const k of VAR_NAMES) el.style.removeProperty(k)
-    if (bg.value) for (const [k, v] of Object.entries(bgVars(bg.value))) el.style.setProperty(k, v)
-    if (color.value) for (const [k, v] of Object.entries(colorVars(color.value, theme.value, bg.value))) el.style.setProperty(k, v)
-  }
+  if (!ui) return
+  const style = { theme: theme.value, accent: color.value ?? undefined, background: bg.value ?? undefined }
+  ui.setStyle(style)
+  shownTheme.value = ui.styleVars(style).theme
 }
 watch([theme, color, bg], paint)
 
 onMounted(async () => {
-  const ui = await import('../../../packages/game-sdk/ui.js')
+  ui = await import('../../../packages/game-sdk/ui.js')
   const me = { userId: 'me', displayName: '작은토끼_206810' }
   const friend = { userId: 'u2', displayName: '졸린펭귄_891977' }
   const guest = { userId: 'u3', displayName: 'guest_7bfe306c1a2b' }
@@ -164,7 +137,7 @@ onMounted(async () => {
   }
   paint()
 })
-onBeforeUnmount(() => { for (const fn of cleanups) fn() })
+onBeforeUnmount(() => { for (const fn of cleanups) fn(); ui?.setStyle() })
 
 const loadExample = `// 1) 포털 주소에서 UI SDK를 받아 온다 (게임에 묶지 않는다 → 포털만 배포하면 최신 화면)
 const ui = await import(\`\${platformOrigin}/sdk/v1/ui.js\`)
@@ -215,24 +188,16 @@ const slotExample = `<!-- 대기실 칸 안에 자식으로 넣으면 칸 가운
 </section>`
 
 const colorExample = computed(() => {
-  const c = color.value ?? '#7a5cf0'
-  const b = bg.value
-  const dark = b ? !isLight(b) : theme.value === 'dark'
-  const base = b ?? (theme.value === 'dark' ? '#1b241d' : 'white')
-  const text = b ? (isLight(b) ? '#243044' : '#eef0f4') : ''
-  const bgLines = b ? `
-  /* 칸 바탕을 바꿀 땐 글자·테두리도 같이 */
-  --bg: ${b};
-  --text: ${text};
-  --muted: color-mix(in srgb, ${text} 60%, ${b});
-  --border: color-mix(in srgb, ${text} 16%, ${b});
-  --soft: color-mix(in srgb, ${text} 9%, ${b});` : ''
-  return `/* 게임 CSS: 칸(container)에 CSS 변수를 주면 색이 바뀐다. 색은 아무거나 OK */
-#ranking, #rooms, #waiting, #chat {${bgLines}
-  --accent: ${c};
-  --me: color-mix(in srgb, ${c} ${dark ? 22 : 12}%, ${base}); /* 내 줄 바탕 */
-}
-#chat { --mine: ${c}; --button: ${c};${b ? ' --bubble: var(--soft);' : ''} }`
+  const opts = [
+    color.value || bg.value ? null : `theme: '${theme.value}'`,
+    `accent: '${color.value ?? '#2a9d8f'}'`,
+    bg.value ? `background: '${bg.value}'` : null,
+  ].filter(Boolean).join(', ')
+  return `// 게임 시작할 때 한 번: 이 게임의 모든 칸 색을 정한다 (이미 붙은 칸도 바로 바뀜)
+ui.setStyle({ ${opts} })
+
+// 칸 하나만 다르게 하고 싶으면 그 칸의 옵션으로 (setStyle보다 우선)
+ui.mountLeaderboard(el, playhub, { accent: '#e0475b' })`
 })
 
 const headlessExample = `// 화면은 직접 그리고, 상태와 동작만 SDK에서 받는다
@@ -300,7 +265,7 @@ const model = ui.rankingModel(await playhub.getTop(10), playhub.user.userId, 10)
           <code v-if="bg" class="ui-hex">{{ bg }}</code>
         </div>
       </div>
-      <div class="ui-stage" :class="theme">
+      <div class="ui-stage" :class="shownTheme">
         <figure><figcaption>채팅 · mountChat</figcaption><section ref="chatEl" /></figure>
         <figure><figcaption>랭킹 · mountLeaderboard</figcaption><section ref="rankEl" /></figure>
         <figure><figcaption>방 목록 · mountRooms</figcaption><section ref="roomsEl" /></figure>
@@ -336,12 +301,12 @@ const model = ui.rankingModel(await playhub.getTop(10), playhub.user.userId, 10)
 
     <section class="docs-section" aria-labelledby="design-title">
       <p class="eyebrow">디자인 넣기</p>
-      <h2 id="design-title">게임에 맞추는 방법은 네 단계예요.</h2>
-      <p class="ui-lead">위에서 아래로 갈수록 자유롭지만, PlayHub와 모양이 달라져요. 보통은 1~2단계로 충분해요.</p>
+      <h2 id="design-title">게임에 맞추는 방법은 다섯 단계예요.</h2>
+      <p class="ui-lead">위에서 아래로 갈수록 자유롭지만, PlayHub와 모양이 달라져요. 보통은 1~3단계로 충분해요.</p>
 
       <div class="docs-card">
         <div class="docs-section-heading"><h3>1단계 · 테마 고르기</h3><span class="docs-badge done">기본</span></div>
-        <p>모든 칸에 <code>theme: 'light' | 'dark'</code> 옵션이 있어요. 게임 배경이 어두우면 <code>'dark'</code>를 고르세요. 기본은 <code>'light'</code>예요.</p>
+        <p>모든 칸에 <code>theme: 'light' | 'dark'</code> 옵션이 있어요. 게임 배경이 어두우면 <code>'dark'</code>를 고르세요. 기본은 <code>'light'</code>예요. 칸마다 넣기 귀찮으면 <code>ui.setStyle({ theme: 'dark' })</code> 한 번으로 모든 칸에 적용돼요.</p>
       </div>
 
       <div class="docs-card">
@@ -360,9 +325,16 @@ const model = ui.rankingModel(await playhub.getTop(10), playhub.user.userId, 10)
       </div>
 
       <div class="docs-card">
-        <div class="docs-section-heading"><h3>3단계 · 색 바꾸기 (CSS 변수)</h3><span class="docs-badge optional">선택</span></div>
-        <p>칸 요소에 CSS 변수를 주면 칸 안의 색이 바뀌어요. <strong>색은 아무거나 넣을 수 있어요.</strong> 위 미리 보기의 <strong>게임 색</strong>과 <strong>칸 바탕</strong>에서 골라 보면 아래 코드도 그 색으로 바뀌어요. 칸 바탕(<code>--bg</code>)을 바꿀 땐 글자(<code>--text</code>·<code>--muted</code>)와 테두리도 같이 맞춰야 잘 읽혀요. 레이아웃·글꼴·간격은 바뀌지 않아서 PlayHub 모양은 유지돼요.</p>
+        <div class="docs-section-heading"><h3>3단계 · 색 바꾸기 (색 두 개)</h3><span class="docs-badge done">추천</span></div>
+        <p><strong>강조색(<code>accent</code>)과 칸 바탕(<code>background</code>) 두 개만 넘기면 돼요.</strong> 색은 아무거나 넣을 수 있어요. 버튼 위 글자, 내 줄 바탕, 바탕에 맞는 글자·테두리 색은 SDK가 계산해요. 바탕을 주면 밝기에 맞춰 테마도 알아서 골라요.</p>
+        <p>위 미리 보기의 <strong>게임 색</strong>과 <strong>칸 바탕</strong>에서 골라 보면 아래 코드가 그 색으로 바뀌어요. 미리 보기도 이 코드 그대로 칠한 거예요.</p>
         <pre tabindex="0" class="docs-code"><code>{{ colorExample }}</code></pre>
+        <p class="docs-callout">레이아웃·글꼴·간격은 바뀌지 않아서 PlayHub 모양은 유지돼요. 색 코드는 <code>#2a9d8f</code>나 <code>#abc</code> 모양으로 넣어요. 잘못 넣으면 바로 오류로 알려 줘요.</p>
+      </div>
+
+      <div class="docs-card">
+        <div class="docs-section-heading"><h3>4단계 · 더 세밀하게 (CSS 변수)</h3><span class="docs-badge optional">선택</span></div>
+        <p>1~2등 배지 색처럼 하나하나 바꾸고 싶으면 게임 CSS에서 칸 요소에 CSS 변수를 직접 넣어요. 같은 변수를 3단계 옵션으로도 정했다면 옵션 값이 이겨요.</p>
         <div class="ui-table vars" role="table" aria-label="칸별 CSS 변수">
           <div role="row" class="head"><span role="columnheader">변수</span><span role="columnheader">쓰는 칸</span><span role="columnheader">뜻</span></div>
           <div role="row"><span role="cell"><code>--bg</code> <code>--border</code> <code>--text</code> <code>--muted</code></span><span role="cell">전부</span><span role="cell">바탕, 테두리, 글자, 흐린 글자</span></div>
@@ -373,11 +345,11 @@ const model = ui.rankingModel(await playhub.getTop(10), playhub.user.userId, 10)
           <div role="row"><span role="cell"><code>--mine</code> <code>--mine-text</code> <code>--bubble</code> <code>--button</code></span><span role="cell">채팅</span><span role="cell">내 말풍선, 남의 말풍선, 보내기 버튼</span></div>
           <div role="row"><span role="cell"><code>--live</code> <code>--error</code></span><span role="cell">전부</span><span role="cell">연결됨 점, 오류 글자</span></div>
         </div>
-        <p class="docs-callout">테마를 바꾸면 기본 색도 바뀌어요. 색을 넣을 땐 밝은·어두운 테마 둘 다 확인하세요. 칸마다 변수 이름이 조금 달라요(채팅은 <code>--mine</code>·<code>--button</code>). 이름은 앞으로 하나로 맞출 예정이에요.</p>
+        <p class="docs-callout">칸마다 변수 이름이 조금 달라요(채팅은 <code>--mine</code>·<code>--button</code>). 색만 바꿀 거면 3단계 옵션을 쓰세요. 이름 차이를 신경 쓸 필요가 없어요.</p>
       </div>
 
       <div class="docs-card">
-        <div class="docs-section-heading"><h3>4단계 · 직접 그리기 (골조)</h3><span class="docs-badge optional">선택</span></div>
+        <div class="docs-section-heading"><h3>5단계 · 직접 그리기 (골조)</h3><span class="docs-badge optional">선택</span></div>
         <p>모양을 완전히 다르게 하고 싶으면 완성품 대신 골조를 쓰세요. 연결·재연결·순서 꼬임·게스트 이름 정리 같은 어려운 부분은 골조가 하고, 화면만 게임이 그려요.</p>
         <pre tabindex="0" class="docs-code"><code>{{ headlessExample }}</code></pre>
         <p class="docs-callout">직접 그릴 때 다른 사람이 쓴 글(채팅·방 이름·닉네임)은 꼭 <code>textContent</code>로 넣으세요. <code>innerHTML</code>은 쓰지 마세요.</p>
