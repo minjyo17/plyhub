@@ -1,4 +1,5 @@
 <script setup lang="ts">
+definePageMeta({ docs: true })
 useHead({ title: '게임 개발 가이드 · PlayHub' })
 const connectionExample = `// 포털 주소에서 최신 SDK를 받아 온다 (허용 목록에 있는 포털만)
 const platformOrigin = 'http://127.0.0.1:3317'

@@ -2,6 +2,9 @@
 const { user, busy, ready, error, notice, logout, openLogin } = usePlayHub()
 const { openFriends } = useFriends()
 const { relationships } = usePresenceState()
+// 개발자 문서 화면은 오른쪽 접속자·채팅 칸 없이 넓게 (연결은 그대로 두고 숨기기만)
+const route = useRoute()
+const hideSide = computed(() => route.meta.docs === true)
 const receivedRequestCount = computed(() => user.value?.googleLinked ? relationships.value.filter(entry => entry.state === 2).length : 0)
 </script>
 <template>
@@ -19,7 +22,7 @@ const receivedRequestCount = computed(() => user.value?.googleLinked ? relations
     </header>
     <div v-if="error && !user && ready" class="auth-banner" role="status">{{ error }}</div>
     <div v-if="notice && ready" class="auth-banner" role="status">{{ notice }}</div>
-    <div class="portal-layout"><div class="portal-content"><NuxtPage /><footer class="hub-footer"><div><NuxtLink class="footer-brand" to="/">playhub.</NuxtLink><p>A LITTLE BREAK. A LITTLE PLAY.</p></div><nav aria-label="개발자 문서"><NuxtLink to="/guide">개발자 문서 ↗</NuxtLink></nav></footer></div><SocialSidebar /></div>
+    <div class="portal-layout" :class="{ 'no-side': hideSide }"><div class="portal-content"><NuxtPage /><footer class="hub-footer"><div><NuxtLink class="footer-brand" to="/">playhub.</NuxtLink><p>A LITTLE BREAK. A LITTLE PLAY.</p></div><nav aria-label="개발자 문서"><NuxtLink to="/guide">개발자 문서 ↗</NuxtLink></nav></footer></div><SocialSidebar v-show="!hideSide" /></div>
     <LoginDialog />
     <FriendsDialog />
     <NuxtRouteAnnouncer />
@@ -29,6 +32,7 @@ const receivedRequestCount = computed(() => user.value?.googleLinked ? relations
 <style scoped>
 .portal-layout { display:grid; grid-template-columns:minmax(0,1fr) 370px; max-width:1600px; margin:0 auto; align-items:start; }
 .portal-content { min-width:0; }
+.portal-layout.no-side { grid-template-columns:minmax(0,1fr); }
 @media(max-width:1100px) { .portal-layout { grid-template-columns:minmax(0,1fr) 330px; } }
 @media(max-width:800px) { .portal-layout { display:flex; flex-direction:column-reverse; } .portal-content { width:100%; } }
 

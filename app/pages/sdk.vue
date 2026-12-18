@@ -1,4 +1,5 @@
 <script setup lang="ts">
+definePageMeta({ docs: true })
 useHead({ title: 'SDK 설계 · PlayHub' })
 const steps = [
   { number: '01', title: '외부 게임용 SDK 인터페이스 정의', body: '게임 개발자가 사용할 연결·점수 제출·랭킹 조회 함수와 성공·실패 응답을 정합니다.', output: '함수 명세, 요청·응답 자료형, 오류 처리 규칙', done: '게임 개발자는 짧은 사용 가이드만으로 연동 흐름을 이해할 수 있습니다.' },

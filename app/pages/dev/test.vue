@@ -1,4 +1,5 @@
 <script setup lang="ts">
+definePageMeta({ docs: true })
 useHead({ title: '연동 테스트 · PlayHub' })
 const {
   user, records, myRecord, scoreInput, authState, submitState, rankingState,

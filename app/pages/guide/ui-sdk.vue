@@ -1,4 +1,5 @@
 <script setup lang="ts">
+definePageMeta({ docs: true })
 // UI SDK 가이드. 아래 "미리 보기"는 실제 /sdk/v1/ui.js 코드를 가짜 데이터로 그린다 (서버 연결 없음).
 useHead({ title: 'UI SDK 가이드 · PlayHub' })
 
