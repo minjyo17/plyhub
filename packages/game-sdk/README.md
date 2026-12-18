@@ -115,3 +115,29 @@ waiting.show()
 - 로비 SDK가 아닌 방(야추처럼 서버가 진행하는 방)은 `update(lobbyModel(상태, 내 userId))`로 그리고 `onReady`·`onStart`·`onTeam`을 넘깁니다.
 - 옵션: `theme`, `teams`, `emptySlot`, `teamSwitch`(게임이 직접 팀을 고르게 하면 `false`), `inviteLink`, `note`(안내 문구 바꾸기), `onLeave`.
 - 게임이 알릴 문구는 `setNote(text, error)`로 칸 안에 보여 줍니다.
+
+## UI SDK: 랭킹 칸 (`mountLeaderboard`)
+
+점수 저장(`submitScore`)은 게임이 하고, TOP N 목록은 UI SDK가 PlayHub 모양으로 그립니다. 1~3등은 금·은·동 배지, 내 줄은 강조되고, 내가 TOP N 밖이면 목록 아래에 내 순위가 한 줄 더 붙습니다. 게스트 이름은 `niceName` 규칙으로 정리합니다.
+
+```ts
+const ui = await import(`${platformOrigin}/sdk/v1/ui.js`)
+const board = ui.mountLeaderboard(document.getElementById('ranking')!, sdk, { theme: 'dark', limit: 5 })
+
+// 게임이 끝나면
+await sdk.submitScore(score)
+board.show()
+await board.load() // sdk.getTop(5)로 받아 그린다. 실패하면 칸 안에 "다시" 버튼
+```
+
+| 옵션 | 기본 | 설명 |
+| --- | --- | --- |
+| `theme` | `'light'` | 어두운 게임 화면이면 `'dark'` |
+| `limit` | `5` | 몇 등까지 (1~50) |
+| `title` | `랭킹 TOP {limit}` | 칸 제목 |
+| `unit` | `'점'` | 점수 뒤 단위. 빈 문자열이면 없음 |
+| `format` | `1,234` 모양 | 점수 글자를 바꾸고 싶을 때 (예: 시간 기록) |
+| `emptyText` | 기본 안내 | 기록이 하나도 없을 때 문구 |
+
+돌려받는 값: `load()`, `set(ranking)`(이미 받은 `getTop` 결과 그리기), `show()`, `hide()`, `state`, `destroy()`.
+직접 그리고 싶으면 `rankingModel(ranking, myUserId, limit)`으로 화면용 모델만 받아 쓸 수 있습니다.

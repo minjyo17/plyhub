@@ -40,8 +40,7 @@ test('games load the SDK only from the portal /sdk/v1/ path', async () => {
 test('multiplayer games draw room chat with the portal UI SDK', async () => {
   const users = []
   for (const file of await sources(games)) {
-    const text = await readFile(file, 'utf8')
-    if (text.includes('/sdk/v1/ui.js') || /uiModule[\s\S]*mountChat|mountChat[\s\S]*uiModule/.test(text)) users.push(path.relative(games, file).split(path.sep)[0])
+    if (/\bmountChat\b/.test(await readFile(file, 'utf8'))) users.push(path.relative(games, file).split(path.sep)[0])
   }
   assert.deepEqual([...new Set(users)].sort(), ['bath-dodge', 'block-drop', 'mungtari', 'yacht'])
 })
@@ -60,6 +59,14 @@ test('multiplayer games draw the waiting room with the portal UI SDK', async () 
     if (/\bmountWaitingRoom\b/.test(await readFile(file, 'utf8'))) users.push(path.relative(games, file).split(path.sep)[0])
   }
   assert.deepEqual([...new Set(users)].sort(), ['bath-dodge', 'block-drop', 'mungtari', 'yacht'])
+})
+
+test('games with a score ranking draw it with the portal UI SDK', async () => {
+  const users = []
+  for (const file of await sources(games)) {
+    if (/\bmountLeaderboard\b/.test(await readFile(file, 'utf8'))) users.push(path.relative(games, file).split(path.sep)[0])
+  }
+  assert.deepEqual([...new Set(users)].sort(), ['bath-dodge', 'block-drop', 'cosmic-merge'])
 })
 
 test('portal serves packages/game-sdk at /sdk/v1 with CORS', async () => {

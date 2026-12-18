@@ -7,7 +7,7 @@ import { botInput, resetBots } from './bot.ts';
 import { draw, type Fx } from './draw.ts';
 import { lobbyErrorText, niceName, type Lobby, type LobbyState } from './lobby.ts';
 import { OnlineSync, onlineLineup } from './online.ts';
-import { connection, uiModule, createInviteRoom, embedded, inviteCode, inviteLink, reportHeight, saveScore, topRanks } from './platform.ts';
+import { connection, uiModule, createInviteRoom, embedded, inviteCode, inviteLink, reportHeight, saveScore } from './platform.ts';
 import {
   BREEDS, BREED_NAME, H, STEP, W, createGame, scoreOf, step,
   type Breed, type Dog, type Game, type Input, type Team,
@@ -208,6 +208,11 @@ function dashDust(g: Game, now: number) {
 }
 
 // ── 결과 화면 ─────────────────────────────────────────────
+/** 랭킹 칸은 포털 UI SDK(mountLeaderboard)가 PlayHub 모양으로 그린다. 연습 모드·연결 실패면 null. */
+const leaderboard = Promise.all([uiModule, connection])
+  .then(([ui, s]) => (ui && s ? ui.mountLeaderboard($<HTMLElement>('#ranks'), s, { limit: 5 }) : null))
+  .catch(() => null);
+
 async function showResult(g: Game, me: Dog) {
   if (game !== g) return;
   const won = g.winner === me.team;
@@ -218,27 +223,18 @@ async function showResult(g: Game, me: Dog) {
   paintResultButtons();
   show(result);
   const note = $('#result-save');
-  const ranks = $<HTMLOListElement>('#ranks');
-  ranks.innerHTML = '';
+  const board = await leaderboard;
+  if (game !== g) return;
+  board?.hide();
   if (saved) return;
   saved = true;
   note.textContent = '점수 저장 중…';
   const res = await saveScore(score);
   note.textContent =
     res === 'saved' ? '점수를 저장했어요.' : res === 'practice' ? '연습 모드라 점수는 저장되지 않아요.' : '점수를 저장하지 못했어요.';
-  if (res !== 'saved') return;
-  const top = await topRanks(5).catch(() => null);
-  if (!top) return;
-  for (const r of top.records) {
-    const li = document.createElement('li');
-    if (r.userId === top.myUserId) li.className = 'me';
-    const name = document.createElement('span');
-    name.textContent = `${r.rank}. ${niceName(r.displayName)}`;
-    const sc = document.createElement('b');
-    sc.textContent = r.score.toLocaleString();
-    li.append(name, sc);
-    ranks.append(li);
-  }
+  if (res !== 'saved' || !board || game !== g) return;
+  board.show();
+  await board.load();
 }
 
 function paintResultButtons() {
