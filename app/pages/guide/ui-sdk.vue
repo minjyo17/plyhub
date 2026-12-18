@@ -18,38 +18,63 @@ const picker = computed({
   get: () => color.value ?? '#294630',
   set: (v: string) => { color.value = v },
 })
+// 칸 바탕. null이면 테마 기본 바탕.
+const bg = ref<string | null>(null)
+const BG_PRESETS = [
+  { name: '크림', value: '#fbf6e9' },
+  { name: '하늘', value: '#eaf3fb' },
+  { name: '남색', value: '#1d2540' },
+  { name: '자주', value: '#2b1f3a' },
+  { name: '검정', value: '#111214' },
+]
+const bgPicker = computed({
+  get: () => bg.value ?? '#ffffff',
+  set: (v: string) => { bg.value = v },
+})
 const chatEl = ref<HTMLElement>()
 const roomsEl = ref<HTMLElement>()
 const waitEl = ref<HTMLElement>()
 const rankEl = ref<HTMLElement>()
 const cleanups: Array<() => void> = []
 
-// 밝은 색이면 그 위 글자를 어둡게 (노랑 버튼에 흰 글자 방지)
-function textOn(hex: string) {
+const isLight = (hex: string) => {
   const n = Number.parseInt(hex.slice(1), 16)
   const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255]
-  return 0.299 * r + 0.587 * g + 0.114 * b > 170 ? '#1d2420' : '#fff'
+  return 0.299 * r + 0.587 * g + 0.114 * b > 170
 }
-// 고른 색 하나로 칸에 넣을 CSS 변수를 만든다 (게임 CSS에서 하는 것과 같다)
-function colorVars(c: string, t: Theme): Record<string, string> {
-  const base = t === 'dark' ? '#1b241d' : '#fff'
+// 밝은 색이면 그 위 글자를 어둡게 (노랑 버튼에 흰 글자 방지)
+const textOn = (hex: string) => isLight(hex) ? '#1d2420' : '#fff'
+const mix = (c: string, pct: number, base: string) => `color-mix(in srgb, ${c} ${pct}%, ${base})`
+// 칸 바탕 하나로 바탕·테두리·글자 변수를 만든다. 바탕이 밝으면 글자는 어둡게, 어두우면 밝게.
+function bgVars(b: string): Record<string, string> {
+  const text = isLight(b) ? '#243044' : '#eef0f4'
   return {
-    '--accent': c, '--accent-text': textOn(c), '--mine': c, '--mine-text': textOn(c), '--button': c, '--live': c,
-    '--me': `color-mix(in srgb, ${c} ${t === 'dark' ? 22 : 12}%, ${base})`,
-    '--me-line': `color-mix(in srgb, ${c} ${t === 'dark' ? 55 : 40}%, ${base})`,
+    '--bg': b, '--text': text, '--muted': mix(text, 60, b), '--border': mix(text, 16, b), '--soft': mix(text, 9, b),
+    '--bubble': mix(text, 9, b), '--input-bg': mix(text, 4, b), '--input-border': mix(text, 20, b), '--row-hover': mix(text, 6, b),
   }
 }
-const VAR_NAMES = Object.keys(colorVars('#000000', 'light'))
+// 고른 색 하나로 칸에 넣을 CSS 변수를 만든다 (게임 CSS에서 하는 것과 같다)
+function colorVars(c: string, t: Theme, b: string | null): Record<string, string> {
+  const base = b ?? (t === 'dark' ? '#1b241d' : '#fff')
+  const dark = b ? !isLight(b) : t === 'dark'
+  return {
+    '--accent': c, '--accent-text': textOn(c), '--mine': c, '--mine-text': textOn(c), '--button': c, '--live': c,
+    '--me': mix(c, dark ? 22 : 12, base),
+    '--me-line': mix(c, dark ? 55 : 40, base),
+  }
+}
+const VAR_NAMES = [...Object.keys(colorVars('#000000', 'light', null)), ...Object.keys(bgVars('#000000'))]
 
 function paint() {
   for (const el of [chatEl.value, roomsEl.value, waitEl.value, rankEl.value]) {
     if (!el) continue
     el.dataset.theme = theme.value
     for (const k of VAR_NAMES) el.style.removeProperty(k)
-    if (color.value) for (const [k, v] of Object.entries(colorVars(color.value, theme.value))) el.style.setProperty(k, v)
+    if (bg.value) for (const [k, v] of Object.entries(bgVars(bg.value))) el.style.setProperty(k, v)
+    if (color.value) for (const [k, v] of Object.entries(colorVars(color.value, theme.value, bg.value))) el.style.setProperty(k, v)
   }
 }
-watch([theme, color], paint)
+watch([theme, color, bg], paint)
 
 onMounted(async () => {
   const ui = await import('../../../packages/game-sdk/ui.js')
@@ -191,13 +216,23 @@ const slotExample = `<!-- 대기실 칸 안에 자식으로 넣으면 칸 가운
 
 const colorExample = computed(() => {
   const c = color.value ?? '#7a5cf0'
-  const me = theme.value === 'dark' ? 22 : 12
+  const b = bg.value
+  const dark = b ? !isLight(b) : theme.value === 'dark'
+  const base = b ?? (theme.value === 'dark' ? '#1b241d' : 'white')
+  const text = b ? (isLight(b) ? '#243044' : '#eef0f4') : ''
+  const bgLines = b ? `
+  /* 칸 바탕을 바꿀 땐 글자·테두리도 같이 */
+  --bg: ${b};
+  --text: ${text};
+  --muted: color-mix(in srgb, ${text} 60%, ${b});
+  --border: color-mix(in srgb, ${text} 16%, ${b});
+  --soft: color-mix(in srgb, ${text} 9%, ${b});` : ''
   return `/* 게임 CSS: 칸(container)에 CSS 변수를 주면 색이 바뀐다. 색은 아무거나 OK */
-#ranking, #rooms, #waiting {
+#ranking, #rooms, #waiting, #chat {${bgLines}
   --accent: ${c};
-  --me: color-mix(in srgb, ${c} ${me}%, ${theme.value === 'dark' ? '#1b241d' : 'white'}); /* 내 줄 바탕 */
+  --me: color-mix(in srgb, ${c} ${dark ? 22 : 12}%, ${base}); /* 내 줄 바탕 */
 }
-#chat { --mine: ${c}; --button: ${c}; }`
+#chat { --mine: ${c}; --button: ${c};${b ? ' --bubble: var(--soft);' : ''} }`
 })
 
 const headlessExample = `// 화면은 직접 그리고, 상태와 동작만 SDK에서 받는다
@@ -253,6 +288,16 @@ const model = ui.rankingModel(await playhub.getTop(10), playhub.user.userId, 10)
             <span aria-hidden="true">+</span>
           </label>
           <code v-if="color" class="ui-hex">{{ color }}</code>
+        </div>
+        <div class="ui-colors" role="group" aria-label="칸 바탕 고르기">
+          <span class="ui-colors-label">칸 바탕</span>
+          <button type="button" class="swatch base" :class="{ on: !bg }" :aria-pressed="!bg" title="테마 기본 바탕" @click="bg = null">기본</button>
+          <button v-for="p in BG_PRESETS" :key="p.value" type="button" class="swatch" :class="{ on: bg === p.value }" :style="{ background: p.value }" :aria-pressed="bg === p.value" :aria-label="p.name" :title="p.name" @click="bg = p.value" />
+          <label class="swatch pick" :class="{ on: bg && !BG_PRESETS.some(p => p.value === bg) }" title="직접 고르기">
+            <input v-model="bgPicker" type="color" aria-label="칸 바탕 직접 고르기">
+            <span aria-hidden="true">+</span>
+          </label>
+          <code v-if="bg" class="ui-hex">{{ bg }}</code>
         </div>
       </div>
       <div class="ui-stage" :class="theme">
@@ -316,7 +361,7 @@ const model = ui.rankingModel(await playhub.getTop(10), playhub.user.userId, 10)
 
       <div class="docs-card">
         <div class="docs-section-heading"><h3>3단계 · 색 바꾸기 (CSS 변수)</h3><span class="docs-badge optional">선택</span></div>
-        <p>칸 요소에 CSS 변수를 주면 칸 안의 색이 바뀌어요. <strong>색은 아무거나 넣을 수 있어요.</strong> 위 미리 보기의 <strong>게임 색</strong>에서 골라 보면 아래 코드도 그 색으로 바뀌어요. 레이아웃·글꼴·간격은 바뀌지 않아서 PlayHub 모양은 유지돼요.</p>
+        <p>칸 요소에 CSS 변수를 주면 칸 안의 색이 바뀌어요. <strong>색은 아무거나 넣을 수 있어요.</strong> 위 미리 보기의 <strong>게임 색</strong>과 <strong>칸 바탕</strong>에서 골라 보면 아래 코드도 그 색으로 바뀌어요. 칸 바탕(<code>--bg</code>)을 바꿀 땐 글자(<code>--text</code>·<code>--muted</code>)와 테두리도 같이 맞춰야 잘 읽혀요. 레이아웃·글꼴·간격은 바뀌지 않아서 PlayHub 모양은 유지돼요.</p>
         <pre tabindex="0" class="docs-code"><code>{{ colorExample }}</code></pre>
         <div class="ui-table vars" role="table" aria-label="칸별 CSS 변수">
           <div role="row" class="head"><span role="columnheader">변수</span><span role="columnheader">쓰는 칸</span><span role="columnheader">뜻</span></div>
