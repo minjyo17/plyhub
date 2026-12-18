@@ -1,7 +1,7 @@
 // PlayHub 포털과의 연결. 게임은 Nakama를 직접 부르지 않고, 공개 SDK로 포털에 부탁한다.
 // 포털 iframe 안에서만 연결되고, 주소를 직접 열면 연습 모드(서버 저장 없음)다.
 // SDK 코드는 게임에 묶지 않고 포털이 내려주는 최신본(/sdk/v1/)을 받아 쓴다. 패키지는 타입만 쓴다.
-import type { PlayHub, RankEntry } from '@playhub/game-sdk';
+import type { PlayHub } from '@playhub/game-sdk';
 
 type PlayHubSdk = typeof import('@playhub/game-sdk');
 type PlayHubUi = typeof import('@playhub/game-sdk/ui');
@@ -64,12 +64,6 @@ export async function saveScore(score: number): Promise<SaveResult> {
   }
 }
 
-export async function topRanks(limit = 5): Promise<{ records: RankEntry[]; myUserId: string } | null> {
-  const s = await connection;
-  if (!s) return null;
-  const { records } = await s.getTop(limit);
-  return { records, myUserId: s.user.userId };
-}
 
 /** 포털이 iframe 높이를 게임 화면에 맞출 수 있게 내 높이를 알린다. */
 export function reportHeight(el: HTMLElement) {

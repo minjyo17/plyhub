@@ -249,3 +249,56 @@ export interface WaitingRoomView {
  * PlayHub 디자인의 대기실 칸. container 안에 넣어 둔 자식 요소(게임만의 고르기 등)는 칸 가운데에 보인다.
  */
 export declare function mountWaitingRoom(container: HTMLElement, options?: MountWaitingRoomOptions): WaitingRoomView
+
+// ── 리더보드(랭킹) ─────────────────────────────────────
+
+export interface RankingRow {
+  userId: string
+  /** niceName으로 정리한 이름 */
+  name: string
+  rank: number
+  score: number
+  me: boolean
+}
+
+export interface RankingModel {
+  /** TOP N 줄 */
+  rows: readonly RankingRow[]
+  /** 내 기록 (없으면 null) */
+  mine: RankingRow | null
+  /** 내 기록이 TOP N 밖이면 true (목록 아래에 한 줄 더 그린다) */
+  mineOutside: boolean
+  empty: boolean
+}
+
+/** getTop() 결과를 화면용 모델로 바꾼다. 직접 그리고 싶은 게임이 쓴다. */
+export declare function rankingModel(ranking: import('./index.js').Ranking | null | undefined, myUserId?: string, limit?: number): RankingModel
+
+export interface MountLeaderboardOptions {
+  /** 기본 light. 어두운 게임 화면이면 dark */
+  theme?: 'light' | 'dark'
+  /** 몇 등까지 보일지 (1~50, 기본 5) */
+  limit?: number
+  /** 칸 제목 (기본 "랭킹 TOP 5") */
+  title?: string
+  /** 점수 뒤 단위 (기본 "점", 빈 문자열이면 없음) */
+  unit?: string
+  /** 점수 글자 (기본 1,234 모양) */
+  format?: (score: number) => string
+  /** 기록이 하나도 없을 때 문구 */
+  emptyText?: string
+}
+
+export interface LeaderboardView {
+  /** sdk.getTop(limit)으로 다시 받아 그린다. 실패하면 "다시" 버튼이 보인다. */
+  load(): Promise<{ status: 'idle' | 'loading' | 'ready' | 'error'; model: RankingModel | null }>
+  /** 이미 받은 랭킹을 그린다 */
+  set(ranking: import('./index.js').Ranking): void
+  show(): void
+  hide(): void
+  readonly state: { status: 'idle' | 'loading' | 'ready' | 'error'; model: RankingModel | null }
+  destroy(): void
+}
+
+/** PlayHub 디자인의 랭킹 칸. 점수 저장(submitScore)이 끝난 뒤 load()를 부르면 된다. */
+export declare function mountLeaderboard(container: HTMLElement, sdk: import('./index.js').PlayHub, options?: MountLeaderboardOptions): LeaderboardView

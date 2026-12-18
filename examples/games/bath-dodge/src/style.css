@@ -49,9 +49,9 @@ h1, h2 { margin: 0 0 6px; font-size: 30px; font-weight: 900; }
 .modes button:hover { transform: translateY(-2px); }
 
 .note { min-height: 18px; margin: 0 0 6px; font-size: 13px; color: #7a6352; }
-.ranks { margin: 0 auto 10px; padding: 0; list-style: none; max-width: 300px; font-size: 14px; }
-.ranks li { display: flex; justify-content: space-between; padding: 3px 8px; border-radius: 8px; }
-.ranks li.me { background: #ffe39a; font-weight: 800; }
+/* 랭킹 칸 안쪽은 포털 UI SDK(mountLeaderboard)가 그린다 */
+.ranks { display: block; margin: 0 auto 12px; max-width: 300px; }
+.ranks[hidden] { display: none; }
 
 .bar { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
 .dash { padding: 12px 28px; font-size: 18px; background: #f2b84b; display: none; }

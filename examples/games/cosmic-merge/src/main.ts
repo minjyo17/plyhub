@@ -1,4 +1,4 @@
-import { connection, embedded, reportHeight, saveScore, topRanks } from './platform';
+import { connection, embedded, reportHeight, saveScore, uiModule } from './platform';
 import { SIZE, canMove, emptyBoard, move, spawn, type Board, type Dir } from './game';
 
 // 단계별 천체. 합칠수록 아래로 진화한다.
@@ -89,24 +89,16 @@ const SAVE_TEXT = {
   failed: '랭킹 등록에 실패했어요',
 } as const;
 
+/** 랭킹 칸은 포털 UI SDK(mountLeaderboard)가 PlayHub 모양으로 그린다. 연습 모드·연결 실패면 null. */
+const leaderboard = Promise.all([uiModule, connection])
+  .then(([ui, s]) => (ui && s ? ui.mountLeaderboard($('over-ranking'), s, { theme: 'dark', limit: 5 }) : null))
+  .catch(() => null);
+
 async function showRanking() {
-  const list = $('over-ranking');
-  list.replaceChildren();
-  const top = await topRanks(5).catch(() => null);
-  list.hidden = !top;
-  if (!top) return;
-  if (!top.records.length) {
-    list.innerHTML = '<li class="empty">아직 기록이 없어요</li>';
-    return;
-  }
-  for (const r of top.records) {
-    const li = document.createElement('li');
-    if (r.userId === top.myUserId) li.className = 'me';
-    const name = document.createElement('span');
-    name.textContent = r.userId === top.myUserId ? `${r.displayName} (나)` : r.displayName;
-    li.append(`${r.rank}`, name, r.score.toLocaleString('ko-KR'));
-    list.append(li);
-  }
+  const board = await leaderboard;
+  if (!board) return;
+  board.show();
+  await board.load();
 }
 
 async function endGame() {

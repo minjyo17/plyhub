@@ -895,3 +895,163 @@ export function mountWaitingRoom(container, options = {}) {
     },
   }
 }
+
+// ── 리더보드(랭킹) ─────────────────────────────────────
+// 점수 저장(submitScore)은 게임이 하고, UI SDK는 TOP N 목록을 받아 PlayHub 모양으로 보여 준다.
+// 내가 TOP N 밖이면 목록 아래에 내 순위를 한 줄 더 붙인다.
+
+/**
+ * getTop() 결과를 화면용 모델로. 이름은 niceName으로 정리한다.
+ * @param {import('./index.js').Ranking | null | undefined} ranking
+ * @param {string} [myUserId]
+ * @param {number} [limit]
+ */
+export function rankingModel(ranking, myUserId = '', limit = 5) {
+  const max = Math.max(1, Math.min(50, Math.floor(Number(limit)) || 5))
+  const row = (r, mine) => Object.freeze({
+    userId: String(r?.userId ?? ''),
+    name: niceName(r?.displayName),
+    rank: Math.max(0, Math.floor(Number(r?.rank)) || 0),
+    score: Number.isFinite(Number(r?.score)) ? Number(r.score) : 0,
+    me: mine,
+  })
+  const records = Array.isArray(ranking?.records) ? ranking.records : []
+  const rows = records.slice(0, max).map(r => row(r, !!myUserId && r?.userId === myUserId))
+  const inList = rows.find(r => r.me) ?? null
+  const mine = inList ?? (ranking?.myRecord ? row(ranking.myRecord, true) : null)
+  return Object.freeze({ rows: Object.freeze(rows), mine, mineOutside: !inList && !!mine, empty: rows.length === 0 })
+}
+
+const RANK_CSS = `
+:host{all:initial;display:block;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Apple SD Gothic Neo','Malgun Gothic',sans-serif;
+  --bg:#fff;--border:#e2e8d8;--text:#243729;--muted:#7b876f;--soft:#f0f3eb;--me:#eef4e3;--me-line:#c9d9b2;--live:#6b923d;--error:#b4472f;
+  --gold:#e3b341;--silver:#a7b0a0;--bronze:#c98a5b}
+:host([hidden]){display:none}
+:host([data-theme=dark]){--bg:#1b241d;--border:#304033;--text:#e8eee0;--muted:#9aa88c;--soft:#2a372c;--me:#2c3d2e;--me-line:#4b6340;--error:#f08a6c}
+*{box-sizing:border-box}
+.box{background:var(--bg);border:1px solid var(--border);border-radius:14px;padding:12px;color:var(--text);font-size:12px;line-height:1.45;-webkit-font-smoothing:antialiased;text-align:left}
+header{display:flex;align-items:center;gap:7px;margin:0 2px 8px}
+header strong{font-size:12px;font-weight:700;letter-spacing:-.2px}
+header small{margin-left:auto;font-size:10px;color:var(--muted)}
+header small.error{color:var(--error)}
+button{border:0;border-radius:8px;padding:4px 9px;background:var(--soft);color:var(--text);font:inherit;font-size:11px;font-weight:600;cursor:pointer}
+button:focus-visible{outline:3px solid rgba(107,146,61,.45);outline-offset:2px}
+.icon{width:16px;height:16px;flex-shrink:0}
+ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+li{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:9px;min-height:32px}
+li.me{background:var(--me);box-shadow:inset 0 0 0 1px var(--me-line);font-weight:700}
+.rank{flex:0 0 22px;height:22px;display:grid;place-items:center;border-radius:50%;font-size:11px;font-weight:800;background:var(--soft);color:var(--muted)}
+.rank.r1{background:var(--gold);color:#3b2a00}
+.rank.r2{background:var(--silver);color:#1f251c}
+.rank.r3{background:var(--bronze);color:#2e1a0b}
+.name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.name small{margin-left:4px;font-size:10px;font-weight:700;color:var(--live)}
+.score{flex:0 0 auto;font-weight:800;font-variant-numeric:tabular-nums}
+.score small{margin-left:1px;font-size:10px;font-weight:600;color:var(--muted)}
+.gap{justify-content:center;min-height:14px;padding:0;color:var(--muted);letter-spacing:3px}
+.empty{justify-content:center;color:var(--muted);padding:14px 8px;text-align:center}
+`
+
+const RANK_TEMPLATE = `<style>${RANK_CSS}</style><section class="box"><header><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4zM17 6h3v1a3 3 0 0 1-3 3M7 6H4v1a3 3 0 0 0 3 3"/></svg><strong class="title"></strong><small class="status" role="status"></small><button type="button" class="retry" hidden>다시</button></header><ol></ol></section>`
+
+/**
+ * PlayHub 디자인의 랭킹 칸. load()를 부르면 sdk.getTop(limit)으로 받아 그린다.
+ * @param {HTMLElement} container
+ * @param {import('./index.js').PlayHub} sdk
+ * @param {import('./ui.js').MountLeaderboardOptions} [options]
+ */
+export function mountLeaderboard(container, sdk, options = {}) {
+  if (!container || typeof container.attachShadow !== 'function') throw new TypeError('mountLeaderboard: container(HTML 요소)가 필요해요.')
+  if (!sdk || typeof sdk.getTop !== 'function' || !sdk.user) throw new TypeError('mountLeaderboard: connectPlayHub()로 받은 sdk가 필요해요.')
+  const doc = container.ownerDocument
+  const limit = Math.max(1, Math.min(50, Math.floor(Number(options.limit)) || 5))
+  const unit = typeof options.unit === 'string' ? options.unit : '점'
+  const format = typeof options.format === 'function' ? options.format : n => n.toLocaleString('ko-KR')
+  const root = container.shadowRoot ?? container.attachShadow({ mode: 'open' })
+  root.innerHTML = RANK_TEMPLATE // 고정 템플릿뿐. 이름은 아래에서 textContent로만 넣는다.
+  const $ = sel => root.querySelector(sel)
+  const list = $('ol')
+  const status = $('.status')
+  const retry = $('.retry')
+  $('.title').textContent = typeof options.title === 'string' && options.title ? options.title : `랭킹 TOP ${limit}`
+  list.setAttribute('aria-label', $('.title').textContent)
+
+  container.dataset.theme = options.theme === 'dark' ? 'dark' : 'light'
+
+  const el = (tag, cls, text) => {
+    const node = doc.createElement(tag)
+    if (cls) node.className = cls
+    if (text !== undefined) node.textContent = text
+    return node
+  }
+  const line = r => {
+    const li = el('li', r.me ? 'me' : '')
+    li.append(el('span', r.rank >= 1 && r.rank <= 3 ? `rank r${r.rank}` : 'rank', r.rank ? String(r.rank) : '-'))
+    const name = el('span', 'name', r.name)
+    if (r.me) name.append(el('small', '', '나'))
+    const score = el('span', 'score', String(format(r.score)))
+    if (unit) score.append(el('small', '', unit))
+    li.append(name, score)
+    return li
+  }
+
+  let state = Object.freeze({ status: 'idle', model: null })
+  let ticket = 0
+
+  function render() {
+    const { status: s, model } = state
+    status.textContent = s === 'loading' ? '불러오는 중…' : s === 'error' ? '불러오지 못했어요' : ''
+    status.classList.toggle('error', s === 'error')
+    retry.hidden = s !== 'error'
+    if (!model) {
+      list.replaceChildren(...(s === 'loading' || s === 'error' ? [] : [el('li', 'empty', options.emptyText ?? '아직 기록이 없어요.')]))
+      return
+    }
+    if (model.empty) {
+      list.replaceChildren(el('li', 'empty', options.emptyText ?? '아직 기록이 없어요. 첫 기록의 주인공이 되어 보세요!'))
+      return
+    }
+    const items = model.rows.map(line)
+    if (model.mineOutside) items.push(el('li', 'gap', '···'), line(model.mine))
+    list.replaceChildren(...items)
+  }
+
+  /** TOP N을 다시 받는다. 겹쳐 부르면 마지막 결과만 그린다. */
+  async function load() {
+    const mine = ++ticket
+    state = Object.freeze({ status: 'loading', model: state.model })
+    render()
+    try {
+      const ranking = await sdk.getTop(limit)
+      if (mine !== ticket) return state
+      state = Object.freeze({ status: 'ready', model: rankingModel(ranking, sdk.user.userId, limit) })
+    } catch {
+      if (mine !== ticket) return state
+      state = Object.freeze({ status: 'error', model: state.model })
+    }
+    render()
+    return state
+  }
+  const onRetry = () => void load()
+  retry.addEventListener('click', onRetry)
+  render()
+
+  return {
+    load,
+    /** 이미 받은 랭킹을 그린다 (getTop을 직접 부른 경우) */
+    set(ranking) {
+      ticket++
+      state = Object.freeze({ status: 'ready', model: rankingModel(ranking, sdk.user.userId, limit) })
+      render()
+    },
+    show() { container.hidden = false },
+    hide() { container.hidden = true },
+    get state() { return state },
+    destroy() {
+      ticket++
+      retry.removeEventListener('click', onRetry)
+      root.replaceChildren()
+      container.hidden = true
+    },
+  }
+}
