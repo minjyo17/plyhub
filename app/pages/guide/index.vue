@@ -23,6 +23,7 @@ const { records, myRecord } = await playhub.getTop(10)
 
 <template>
   <main id="main-content" class="docs-page">
+    <DocsTrail current="/guide" />
     <header class="docs-heading">
       <p class="eyebrow">게임 개발자를 위한 가이드</p>
       <h1>게임을 만들고,<br>PlayHub에 연결하세요.</h1>
@@ -79,11 +80,6 @@ npm run dev</code></pre>
       </div>
     </section>
 
-    <aside class="docs-next">
-      <div><strong>채팅·방 목록·대기실·랭킹 화면은 만들지 않아도 돼요.</strong><p>UI SDK가 PlayHub 모양의 칸을 그려 줍니다. 게임은 자리만 정하고 기능을 연결하세요.</p></div>
-      <NuxtLink class="docs-link" to="/guide/ui-sdk">UI SDK 가이드 →</NuxtLink>
-    </aside>
-
     <section class="docs-card">
       <h2>연결 수명과 실패 처리</h2>
       <p>페이지를 닫거나 연동을 해제할 때 <code>playhub.dispose()</code>를 호출합니다. 새로 열린 iframe에서는 다시 connectPlayHub를 호출하세요. SDK는 기본 15초 후 TIMEOUT을 반환하며, 점수 쓰기를 자동 재전송하지 않습니다. 오류의 <code>code</code>로 TIMEOUT, BACKEND_UNAVAILABLE, DISCONNECTED, INVALID_ARGUMENT 등을 구분할 수 있습니다.</p>
@@ -106,10 +102,7 @@ npm run dev</code></pre>
       <p>개발하는 게임을 PlayHub 저장소 안에 넣을 필요는 없습니다. 본인의 저장소에서 개발·배포하고 실행 URL로 연결할 수 있습니다.</p>
     </section>
 
-    <aside class="docs-next">
-      <div><strong>지금 동작하는 기능을 확인해 보세요.</strong><p>개발용 화면에서 실제 게스트 로그인과 점수·랭킹 저장을 테스트할 수 있습니다.</p></div>
-      <NuxtLink class="docs-link" to="/dev/test">연동 테스트 열기 →</NuxtLink>
-    </aside>
+    <DocsTrail current="/guide" place="bottom" />
     <footer>PlayHub · 게임 개발 가이드 · SDK v0.1.0</footer>
   </main>
 </template>

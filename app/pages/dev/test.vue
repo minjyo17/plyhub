@@ -11,6 +11,7 @@ const numberFormat = new Intl.NumberFormat('ko-KR')
 
 
     <main id="main-content">
+      <DocsTrail current="/dev/test" />
       <div class="page-heading">
         <p class="eyebrow">플랫폼 테스트</p>
         <h1>첫 번째 점수를 남겨보세요.</h1>
@@ -100,10 +101,7 @@ const numberFormat = new Intl.NumberFormat('ko-KR')
           <button class="button secondary" :disabled="busy" @click="login">같은 게스트로 다시 연결</button>
         </div>
       </details>
-      <aside class="docs-next">
-        <div><strong>PlayHub의 연결 구조가 궁금하다면</strong><p>Nakama 실행 구조와 외부 게임 SDK의 개발 계획을 확인하세요.</p></div>
-        <NuxtLink class="docs-link" to="/sdk">SDK 설계 보기 →</NuxtLink>
-      </aside>
+      <DocsTrail current="/dev/test" place="bottom" />
       <footer>PlayHub <span aria-hidden="true">·</span> S1 최소 테스트 화면</footer>
     </main>
 </template>

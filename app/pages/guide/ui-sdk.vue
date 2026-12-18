@@ -186,7 +186,7 @@ const model = ui.rankingModel(await playhub.getTop(10), playhub.user.userId, 10)
 
 <template>
   <main id="main-content" class="docs-page ui-guide">
-    <p><NuxtLink class="docs-link" to="/guide">← 게임 개발 가이드</NuxtLink></p>
+    <DocsTrail current="/guide/ui-sdk" />
     <header class="docs-heading">
       <p class="eyebrow">UI SDK 가이드</p>
       <h1>화면은 PlayHub가 그리고,<br>게임은 자리만 정하세요.</h1>
@@ -311,10 +311,7 @@ const model = ui.rankingModel(await playhub.getTop(10), playhub.user.userId, 10)
       </ul>
     </section>
 
-    <aside class="docs-next">
-      <div><strong>실제 게임에서 보고 싶다면</strong><p>목욕 싫어 멍·블록 드롭은 네 칸을 모두 써요. 코스믹 머지는 랭킹 칸만 써요.</p></div>
-      <NuxtLink class="docs-link" to="/">게임 둘러보기 →</NuxtLink>
-    </aside>
+    <DocsTrail current="/guide/ui-sdk" place="bottom" />
     <footer>PlayHub · UI SDK 가이드 · /sdk/v1/ui.js</footer>
   </main>
 </template>

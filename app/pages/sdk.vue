@@ -18,6 +18,7 @@ const tree = `playhub/
 
 <template>
   <main id="main-content" class="docs-page">
+    <DocsTrail current="/sdk" />
     <header class="docs-heading">
       <p class="eyebrow">플랫폼 개발자를 위한 문서</p>
       <h1>게임은 독립적으로.<br>공통 기능은 PlayHub로.</h1>
@@ -84,10 +85,7 @@ const tree = `playhub/
       <p class="docs-muted">공개 SDK는 로컬 패키지로 제공하며 npm 배포는 아직 하지 않았습니다. 게임 등록은 코드와 환경 설정으로 관리합니다. 샘플은 실제 종료 점수를 playhub-snake 리더보드에 저장합니다.</p>
     </section>
 
-    <aside class="docs-next">
-      <div><strong>게임 개발자에게 필요한 내용만 보고 싶다면</strong><p>연결 준비, 점수 제출, 실패 처리와 등록 조건을 안내합니다.</p></div>
-      <NuxtLink class="docs-link" to="/guide">게임 개발 가이드 →</NuxtLink>
-    </aside>
+    <DocsTrail current="/sdk" place="bottom" />
     <footer>PlayHub · 플랫폼 SDK 설계</footer>
   </main>
 </template>
