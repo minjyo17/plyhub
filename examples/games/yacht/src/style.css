@@ -214,3 +214,4 @@ button.shared-score-cell:hover:not(:disabled),button.shared-score-cell.selected 
 /* 방 채팅 칸: 모양은 포털 UI SDK(PlayHub 디자인)가 정한다. 게임은 자리와 높이만 잡는다. */
 .match-chat { margin-top: 15px; }
 .multiplayer.in-match .match-chat { margin-top: 8px; --ph-chat-height: 64px; }
+.waiting { margin-top: 14px; }

@@ -5,14 +5,6 @@ import type { Lobby, LobbyPlayer, LobbyState, Player, StartInfo } from '@playhub
 export type { Lobby, LobbyPlayer, LobbyState, StartInfo };
 export type Sender = Player;
 
-/** 서버와 같은 시작 조건 (버튼을 미리 끄고 이유를 보여 주는 용도. 서버가 다시 확인한다) */
-export function startProblem(s: LobbyState): string | null {
-  if (s.players.length < 2) return '친구가 1명 이상 들어와야 시작할 수 있어요.';
-  if (s.players.some((p) => !p.ready)) return '모두 준비해야 시작할 수 있어요.';
-  if (s.teamsMustBeFilled) for (let t = 0; t < s.teams; t++) if (!s.players.some((p) => p.team === t)) return '팀마다 1명 이상 있어야 해요.';
-  return null;
-}
-
 /** 보여 줄 이름: 게스트 기본 이름(guest_7bfe306c…)은 "게스트 7bfe"로 줄인다 (포털 채팅과 같은 규칙) */
 export function niceName(name: string): string {
   const guest = /^guest_([0-9a-f]{4})[0-9a-f]*$/i.exec(name.trim())?.[1];

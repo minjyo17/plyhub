@@ -70,16 +70,27 @@ export function setupOnline(sdk: PlayHub, platformOrigin: string, hooks: Hooks) 
       }) ?? null,
   );
 
+  // 대기실 칸도 포털 UI SDK가 그린다 (방 이름·초대코드·사람·준비·시작·나가기).
+  const waitingView = uiModule.then(
+    (ui) =>
+      ui?.mountWaitingRoom(document.getElementById('waiting')!, {
+        theme: 'dark',
+        inviteLink: (code) => `${platformOrigin}/play/${sdk.gameId}?room=${code}`,
+        onLeave: () => void lobby?.leave().catch(() => {}),
+      }) ?? null,
+  );
+
   const setView = (v: View) => {
     app.dataset.view = v;
     void roomsView.then((r) => (v === 'list' ? r?.show() : r?.hide()));
+    void waitingView.then((w) => (v === 'lobby' ? w?.show() : w?.hide()));
     $('net').hidden = v !== 'list' && v !== 'lobby';
     $('net-list').hidden = v !== 'list';
     $('net-lobby').hidden = v !== 'lobby';
     $('opps').hidden = v !== 'match';
     $('result').hidden = true;
-    $('net-back').hidden = v === 'match';
-    $('net-back').textContent = v === 'lobby' ? '방 나가기' : '혼자 하기로 돌아가기';
+    // 대기실에서는 대기실 칸의 나가기 버튼을 쓴다
+    $('net-back').hidden = v === 'match' || v === 'lobby';
   };
 
   // ── 방 목록 ──
@@ -87,15 +98,6 @@ export function setupOnline(sdk: PlayHub, platformOrigin: string, hooks: Hooks) 
     setView('list');
     msg('');
     return roomsView;
-  }
-
-  function li(text: string, className = '') {
-    const el = document.createElement('li');
-    if (className) el.className = className;
-    const span = document.createElement('span');
-    span.textContent = text;
-    el.append(span);
-    return el;
   }
 
   async function enter(open: () => Promise<Lobby>) {
@@ -128,43 +130,22 @@ export function setupOnline(sdk: PlayHub, platformOrigin: string, hooks: Hooks) 
     l.onClose(() => {
       if (lobby !== l) return;
       chat.close();
+      void waitingView.then((w) => w?.detach());
       lobby = null;
       match = null;
       hooks.begin(null);
       setView('solo');
     });
+    void waitingView.then((w) => w?.attach(l));
     setView('lobby');
     renderLobby(l.state);
     void chat.open(l.state.code);
   }
 
-  function renderLobby(s: LobbyState) {
+  /** 대기실 그림은 대기실 칸(UI SDK)이 그린다. 여기서는 화면만 대기실로 */
+  function renderLobby(_s: LobbyState) {
     if (app.dataset.view !== 'lobby') setView('lobby');
-    $('lobby-title').textContent = s.title;
-    $('lobby-code').textContent = s.code;
-    const list = $('lobby-players');
-    list.replaceChildren();
-    for (const p of s.players) {
-      const row = li(p.userId === me ? `${p.displayName} (나)` : p.displayName);
-      if (p.userId === s.host) row.append(tag('방장'));
-      row.append(tag(p.ready ? '준비 완료' : '대기', p.ready ? 'ok' : ''));
-      list.append(row);
-    }
-    for (let i = s.players.length; i < s.max; i++) list.append(li('빈자리', 'empty'));
-    const mine = s.players.find((p) => p.userId === me);
-    $('ready').textContent = mine?.ready ? '준비 취소' : '준비';
-    const host = s.host === me;
-    const startBtn = $<HTMLButtonElement>('start');
-    startBtn.hidden = !host;
-    startBtn.disabled = s.players.length < 2 || s.players.some((p) => !p.ready);
-    msg(s.players.length < 2 ? '친구가 들어오면 모두 준비 후 방장이 시작해요.' : !host ? '방장이 시작하기를 기다려요.' : startBtn.disabled ? '모두 준비하면 시작할 수 있어요.' : '');
-  }
-
-  function tag(text: string, className = '') {
-    const el = document.createElement('span');
-    el.className = `tag ${className}`;
-    el.textContent = text;
-    return el;
+    msg('');
   }
 
   // ── 대전 ──
@@ -255,29 +236,11 @@ export function setupOnline(sdk: PlayHub, platformOrigin: string, hooks: Hooks) 
   $('online').hidden = false;
   $('online').onclick = () => void openList();
   $('net-back').onclick = () => {
-    if (lobby) void lobby.leave().catch(() => {});
-    else {
-      hooks.begin(null);
-      setView('solo');
-    }
+    hooks.begin(null);
+    setView('solo');
   };
   $('exit').onclick = () => void lobby?.leave().catch(() => {});
-  $('ready').onclick = () => {
-    const mine = lobby?.state.players.find((p) => p.userId === me);
-    if (lobby && mine) void lobby.setReady(!mine.ready).catch((e) => msg(errText(e)));
-  };
-  $('start').onclick = () => void lobby?.start().catch((e) => msg(errText(e)));
   $('again').onclick = () => void lobby?.reopen().catch((e) => ($('result-detail').textContent = errText(e)));
-  $('copy-link').onclick = async () => {
-    if (!lobby) return;
-    const link = `${platformOrigin}/play/${sdk.gameId}?room=${lobby.state.code}`;
-    try {
-      await navigator.clipboard.writeText(link);
-      msg('초대 링크를 복사했어요.');
-    } catch {
-      msg(link);
-    }
-  };
 
   // 초대 링크(?room=코드)로 들어왔거나 포털의 "친구 초대"(?createRoom=1)로 열렸으면 바로 방으로
   const query = new URLSearchParams(location.search);

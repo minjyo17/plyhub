@@ -40,27 +40,16 @@
 
       <div id="lobby" class="overlay" hidden>
         <div class="card lobby-card">
-          <p id="lobby-room" class="lobby-room"></p>
-          <p id="lobby-title" class="pick"></p>
-          <div id="lobby-code-row" class="code-row">
-            <span id="lobby-code" class="code"></span>
-            <button id="lobby-link" type="button" class="primary">링크 복사</button>
-            <button id="lobby-copy" type="button">코드 복사</button>
-          </div>
-          <div class="dog-pick" role="radiogroup" aria-label="내 강아지">
-            <button type="button" class="dog-btn" data-side="left" role="radio"><img alt=""><span>콩이</span></button>
-            <button type="button" class="dog-btn" data-side="right" role="radio"><img alt=""><span>보리</span></button>
-          </div>
-          <label class="name-field">내 강아지 이름
-            <input id="my-name" maxlength="6" autocomplete="off" spellcheck="false">
-          </label>
-          <p id="friend-line" class="friend-line"></p>
-          <p id="lobby-note" class="result-sub"></p>
-          <div class="levels">
-            <button id="lobby-ready" type="button" class="primary">준비</button>
-            <button id="lobby-start" type="button" class="primary">시작하기</button>
-            <button id="lobby-leave" type="button">나가기</button>
-          </div>
+          <!-- 대기실 칸은 포털 UI SDK(mountWaitingRoom)가 그린다. 안에 넣은 강아지 고르기·이름 칸은 칸 가운데에 보인다 -->
+          <section id="waiting" class="waiting" aria-label="대기실">
+            <div class="dog-pick" role="radiogroup" aria-label="내 강아지">
+              <button type="button" class="dog-btn" data-side="left" role="radio"><img alt=""><span>콩이</span></button>
+              <button type="button" class="dog-btn" data-side="right" role="radio"><img alt=""><span>보리</span></button>
+            </div>
+            <label class="name-field">내 강아지 이름
+              <input id="my-name" maxlength="6" autocomplete="off" spellcheck="false">
+            </label>
+          </section>
         </div>
       </div>
 
