@@ -6,38 +6,21 @@ const platformOrigin = new URLSearchParams(location.search).get('platformOrigin'
 const status = document.querySelector('#platform-status')
 const saveStatus = document.querySelector('#save-status')
 const retry = document.querySelector('#platform-retry')
-const refresh = document.querySelector('#ranking-refresh')
 const rankingStatus = document.querySelector('#ranking-status')
-const rankingList = document.querySelector('#ranking-list')
+const rankingBox = document.querySelector('#ranking')
 let sdk = null
 let connecting = false
 let saving = false
-let loadingRanking = false
-let rankingQueued = false
+// 랭킹 칸은 포털 UI SDK(mountLeaderboard)가 PlayHub 모양으로 그린다. 불러오지 못하면 null.
+let leaderboard = null
 // BEST leaderboard: retain the highest unsaved score even across subsequent rounds.
 let unsavedBest = null
 let closing = false
 function showRetry(label) { retry.textContent = label; retry.hidden = false }
-async function loadRanking() {
-  if (!sdk || closing) return
-  if (loadingRanking) { rankingQueued = true; return }
-  loadingRanking = true; refresh.disabled = true
-  rankingStatus.textContent = '랭킹을 불러오는 중…'
-  try {
-    const { records, myRecord } = await sdk.getTop(5)
-    rankingList.replaceChildren()
-    for (const record of records) {
-      const li = document.createElement('li')
-      li.textContent = `${record.rank}위 · ${record.userId === sdk.user.userId ? '나' : record.displayName} · ${record.score}점`
-      rankingList.append(li)
-    }
-    rankingStatus.textContent = myRecord ? `내 최고 ${myRecord.score}점 · ${myRecord.rank}위` : records.length ? '한 판을 마치고 기록에 도전하세요.' : '아직 기록이 없어요.'
-  } catch {
-    rankingStatus.textContent = '랭킹을 불러오지 못했어요. 새로고침해 주세요. 점수 저장 상태는 위 안내를 확인하세요.'
-  } finally {
-    loadingRanking = false; refresh.disabled = false
-    if (rankingQueued) { rankingQueued = false; void loadRanking() }
-  }
+function loadRanking() {
+  if (!leaderboard || closing) return
+  rankingStatus.textContent = ''
+  void leaderboard.load()
 }
 async function flushScore() {
   if (!sdk || saving || unsavedBest === null) return
@@ -48,7 +31,7 @@ async function flushScore() {
   try {
     await sdk.submitScore(score)
     saveStatus.textContent = `${score}점 저장 완료 · 최고 기록 유지`
-    void loadRanking()
+    loadRanking()
   } catch {
     failed = true
     unsavedBest = Math.max(score, unsavedBest ?? 0)
@@ -65,12 +48,17 @@ async function connect() {
   status.textContent = 'PlayHub에 연결하는 중…'
   try {
     if (!allowedPlatforms.has(platformOrigin)) throw new Error('Unregistered platform origin')
-    const { connectPlayHub } = await import(`${platformOrigin}/sdk/v1/index.js`)
+    const [{ connectPlayHub }, ui] = await Promise.all([
+      import(`${platformOrigin}/sdk/v1/index.js`),
+      import(`${platformOrigin}/sdk/v1/ui.js`).catch(() => null),
+    ])
     sdk = await connectPlayHub({ platformOrigin })
     if (closing) { sdk.dispose(); return }
     status.textContent = '● PlayHub 연결됨 · 종료 후 자동 저장'
-    refresh.hidden = false
-    void loadRanking()
+    leaderboard?.destroy()
+    leaderboard = ui ? ui.mountLeaderboard(rankingBox, sdk, { theme: 'dark', accent: '#b5f579', background: '#15201f', limit: 5, title: 'TOP 5' }) : null
+    if (leaderboard) { rankingBox.hidden = false; leaderboard.show() } else rankingStatus.textContent = '랭킹 화면을 불러오지 못했어요. 점수 저장은 계속돼요.'
+    loadRanking()
     void flushScore()
   } catch {
     if (closing) return
@@ -89,8 +77,7 @@ export function recordFinalScore(score) {
   void flushScore()
 }
 retry.addEventListener('click', () => sdk ? void flushScore() : void connect())
-refresh.addEventListener('click', () => void loadRanking())
-window.addEventListener('pagehide', () => { closing = true; sdk?.dispose() })
+window.addEventListener('pagehide', () => { closing = true; leaderboard?.destroy(); leaderboard = null; sdk?.dispose() })
 window.addEventListener('pageshow', event => { if (event.persisted && embedded) { closing = false; sdk = null; void connect() } })
 if (embedded) void connect()
 else {

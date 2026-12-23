@@ -27,9 +27,9 @@
           <p id="save-status" role="status">한 판을 마치면 기록을 확인하세요.</p>
           <button id="platform-retry" class="secondary" hidden>다시 시도</button>
           <a id="portal-link" href="http://127.0.0.1:3317/play/snake" hidden>PlayHub에서 기록 도전 →</a>
-          <div class="platform-ranking"><h3>TOP 5</h3><button id="ranking-refresh" class="secondary" hidden>랭킹 새로고침</button></div>
           <p id="ranking-status" role="status"></p>
-          <ol id="ranking-list"></ol>
+          <!-- 랭킹 칸 안쪽은 포털 UI SDK(mountLeaderboard)가 그린다 -->
+          <div id="ranking" class="platform-ranking" hidden></div>
         </section>
       </section>
 
