@@ -66,7 +66,7 @@ test('games with a score ranking draw it with the portal UI SDK', async () => {
   for (const file of await sources(games)) {
     if (/\bmountLeaderboard\b/.test(await readFile(file, 'utf8'))) users.push(path.relative(games, file).split(path.sep)[0])
   }
-  assert.deepEqual([...new Set(users)].sort(), ['bath-dodge', 'block-drop', 'cosmic-merge'])
+  assert.deepEqual([...new Set(users)].sort(), ['bath-dodge', 'block-drop', 'cosmic-merge', 'sdk-demo'])
 })
 
 test('portal serves packages/game-sdk at /sdk/v1 with CORS', async () => {

@@ -97,8 +97,5 @@ footer span:first-child { font: 10px ui-monospace, monospace; letter-spacing: 1p
 .platform-panel p { color:#c3cec7; }
 .platform-panel a { color:#b5f579; }
 .platform-panel button { font-size:12px; padding:8px 12px; }
-.platform-ranking { display:flex; align-items:center; justify-content:space-between; margin-top:24px; gap:10px; }
-.platform-ranking h3 { margin:0; }
-#ranking-list { list-style:none; margin:0; padding:0; color:#e0eadd; }
-#ranking-list li { padding:7px 0; border-bottom:1px solid #2c3c34; }
+.platform-ranking { display:block; margin-top:20px; }
 [hidden] { display:none !important; }
