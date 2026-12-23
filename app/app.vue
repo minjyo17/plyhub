@@ -12,7 +12,7 @@ const receivedRequestCount = computed(() => user.value?.googleLinked ? relations
     <a class="skip-link" href="#main-content">본문으로 건너뛰기</a>
     <header class="site-header hub-header">
       <NuxtLink class="brand" to="/" aria-label="PlayHub 홈"><span class="brand-mark" aria-hidden="true">P<span>↗</span></span>playhub<span class="brand-period">.</span></NuxtLink>
-      <nav class="site-nav" aria-label="주 메뉴"><NuxtLink to="/">게임 둘러보기</NuxtLink></nav>
+      <nav class="site-nav" aria-label="주 메뉴"><NuxtLink to="/">게임 둘러보기</NuxtLink><NuxtLink to="/guide" :class="{ 'router-link-exact-active': hideSide }">게임 개발 가이드</NuxtLink></nav>
       <div class="account-actions">
         <button class="header-logout header-friends" :disabled="!ready" aria-haspopup="dialog" :aria-label="receivedRequestCount ? `친구, 받은 신청 ${receivedRequestCount}개` : '친구'" @click="openFriends(null, receivedRequestCount ? 2 : 0)">친구<span v-if="receivedRequestCount" class="friend-request-count" aria-hidden="true">{{ receivedRequestCount > 99 ? '99+' : receivedRequestCount }}</span></button>
         <span class="sr-only" role="status">{{ receivedRequestCount ? `받은 친구 신청 ${receivedRequestCount}개` : '' }}</span>

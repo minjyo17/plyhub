@@ -5,7 +5,7 @@
 .hub-header .brand-mark { position:relative; width:35px; height:37px; background:#d4ef89; color:#233b27; border-radius:10px; font-size:26px; transform:rotate(-7deg); }
 .hub-header .brand-mark span { position:absolute; font-size:14px; right:-6px; top:-7px; background:#273d2b; color:#d4ef89; width:19px; height:19px; border-radius:6px; text-align:center; }
 .brand-period { color:#748e46; margin-left:-10px; }
-.hub-header .site-nav { flex:1; }
+.hub-header .site-nav { flex:1; gap:22px; }
 .hub-header .site-nav a { color:#5e6758; font-size:13px; background:transparent; padding:8px 0; border-radius:0; }
 .hub-header .site-nav a.router-link-exact-active { color:#253321; box-shadow:0 2px #9fb759; }
 .account-actions { display:flex; align-items:center; gap:14px; }
