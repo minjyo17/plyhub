@@ -170,6 +170,8 @@ button.shared-score-cell:hover:not(:disabled),button.shared-score-cell.selected 
 .result-player small { margin-left: 5px; font-size: 10px; color: #657754; }
 .match-result-list strong { font-size: 24px; white-space: nowrap; }
 .match-result-list strong small { font-size: 11px; margin-left: 3px; }
+.match-leaderboard { display: block; margin: 12px 0; }
+.match-leaderboard[hidden] { display: none; }
 #match-result-ranking,.rematch-note { font-size: 11px; line-height: 1.7; margin: 12px 0; color: #637553; }
 @media(max-width:640px) {
   .shell { padding: 0 10px; }

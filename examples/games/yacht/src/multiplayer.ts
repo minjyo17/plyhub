@@ -114,5 +114,5 @@ export function setupMultiplayer(update: () => void, receive: (state: MatchSnaps
   window.addEventListener('pagehide',()=>{clearTimeout(retry);clearTimeout(ack);clearInterval(clockInterval);sdk?.dispose()})
   queueMicrotask(show)
   async function playAgain() { if(snapshot?.phase!=='finished')return;stopRoom();active=true;await createRoom() }
-  return {command,playAgain,get isMyTurn(){return connected&&snapshot?.phase==='playing'&&snapshot.turnUserId===sdk?.user.userId&&!currentPlayer()?.forfeited},get active(){return active},get snapshot(){return snapshot},get userId(){return sdk?.user.userId||''},get canAct(){return connected&&!busy&&snapshot?.phase==='playing'&&snapshot.turnUserId===sdk?.user.userId&&!currentPlayer()?.forfeited}}
+  return {command,playAgain,get sdk(){return sdk},get ui(){return uiKit},get isMyTurn(){return connected&&snapshot?.phase==='playing'&&snapshot.turnUserId===sdk?.user.userId&&!currentPlayer()?.forfeited},get active(){return active},get snapshot(){return snapshot},get userId(){return sdk?.user.userId||''},get canAct(){return connected&&!busy&&snapshot?.phase==='playing'&&snapshot.turnUserId===sdk?.user.userId&&!currentPlayer()?.forfeited}}
 }

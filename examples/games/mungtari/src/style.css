@@ -130,6 +130,8 @@ h1 { margin: 0 0 8px; font-size: 30px; letter-spacing: -1px; }
 .result-title { margin: 0; font-size: 30px; font-weight: 900; }
 .result-save { margin: -4px 0 12px; min-height: 1em; font-size: 13px; font-weight: 700; color: #7a6352; }
 .result-sub { margin: 6px 0 14px; font-size: 14px; color: #7a6352; }
+.result-ranking { display: block; margin: 0 0 14px; text-align: left; }
+.result-ranking[hidden] { display: none; }
 
 /* 처음 메뉴: 넓은 화면에서는 왼쪽(혼자 하기) · 오른쪽(친구 대전) 두 칸 → 방 목록이 스크롤 없이 보인다 */
 .menu-card { width: min(880px, 100%); padding: 16px 22px; }
