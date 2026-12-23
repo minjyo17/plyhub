@@ -209,7 +209,26 @@ function showResult() {
   $('result-sub').textContent =
     w === 'left' ? `${why}보리가 꼬리를 내렸어요.` : w === 'right' ? `${why}다음엔 바람을 더 잘 읽어 봐요.` : '둘 다 지쳐서 같이 낮잠을 자요.';
   $('result').hidden = false;
-  void saveWin();
+  void saveWin().then(showRanking);
+}
+
+// 봇 대전 결과 창의 랭킹 칸: 포털 UI SDK(mountLeaderboard)가 PlayHub 모양으로 그린다. 연습 모드·연결 실패면 null.
+const leaderboard = Promise.all([connection, uiModule])
+  .then(([sdk, ui]) =>
+    sdk && ui ? ui.mountLeaderboard($('result-ranking'), sdk, { limit: 5, accent: '#f2b84b', background: '#fffaf1' }) : null,
+  )
+  .catch(() => null);
+
+/** 점수 저장이 끝난 뒤 불러야 방금 기록이 보인다. 결과 창이 이미 닫혔으면 그리지 않는다. */
+async function showRanking() {
+  const board = await leaderboard;
+  if (!board || mode === 'online' || $('result').hidden) return;
+  board.show();
+  await board.load();
+}
+
+function hideRanking() {
+  void leaderboard.then((board) => board?.hide());
 }
 
 // 랭킹 점수: 이겼을 때만. 남은 HP와 빨리 이긴 만큼, 난이도가 높을수록 크게.
@@ -576,6 +595,7 @@ function showOnlineResult() {
   $('result-sub').textContent =
     onlineNote || (w === me ? `${why}친구를 이겼어요!` : w === 'draw' ? '둘 다 지쳐서 같이 낮잠을 자요.' : `${why}다음엔 바람을 더 잘 읽어 봐요.`);
   $('result-save').textContent = '친구 대전은 랭킹에 저장하지 않아요';
+  hideRanking();
   paintResultButtons();
   $('result').hidden = false;
 }

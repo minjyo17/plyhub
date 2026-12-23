@@ -3,6 +3,7 @@ import './style.css'
 import { createHoldSelection } from './hold-selection.ts'
 import { CATEGORIES, completedTurns, isFinished, newGame, recordScore, rollDice, scoreDice, toggleHold, totals } from './rules.ts'
 import type { Category } from './rules.ts'
+import type { LeaderboardView } from '@playhub/game-sdk/ui'
 
 const icon = (content: string, cls = '') => `<svg class="icon ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${content}</svg>`
 const sail = icon('<path d="M12 3v13H3L12 3Z"/><path d="m15 6 6 10h-6V6Z"/><path d="M3 19h18l-3 3H6l-3-3Z"/>')
@@ -49,7 +50,7 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
     </main>
     <footer><span>A LITTLE LUCK. A LITTLE STRATEGY.</span><span>PlayHub · 행운의 주사위</span></footer>
   </div>
-  <dialog id="match-result-dialog" aria-labelledby="match-result-title"><div class="dialog-top"><span class="eyebrow">THE FINAL SCORES</span><button class="close-button" data-close="match-result-dialog" aria-label="결과 닫기">×</button></div><h2 id="match-result-title">이번 판의 결과</h2><p id="match-result-reason"></p><ol id="match-result-list" class="match-result-list"></ol><p id="match-result-ranking" role="status"></p><button id="match-play-again" class="primary-button">다시하기 · 새 방 만들기</button><p class="rematch-note">새 대기실을 만들어요. 방 코드를 친구들에게 다시 공유해 주세요.</p><button class="result-back" data-close="match-result-dialog">점수표 돌아보기</button></dialog>
+  <dialog id="match-result-dialog" aria-labelledby="match-result-title"><div class="dialog-top"><span class="eyebrow">THE FINAL SCORES</span><button class="close-button" data-close="match-result-dialog" aria-label="결과 닫기">×</button></div><h2 id="match-result-title">이번 판의 결과</h2><p id="match-result-reason"></p><ol id="match-result-list" class="match-result-list"></ol><p id="match-result-ranking" role="status"></p><div id="match-leaderboard" class="match-leaderboard" hidden></div><button id="match-play-again" class="primary-button">다시하기 · 새 방 만들기</button><p class="rematch-note">새 대기실을 만들어요. 방 코드를 친구들에게 다시 공유해 주세요.</p><button class="result-back" data-close="match-result-dialog">점수표 돌아보기</button></dialog>
   <dialog id="rules-dialog" aria-labelledby="rules-title"><div class="dialog-top"><span class="eyebrow">HOW TO PLAY</span><button class="close-button" data-close="rules-dialog" aria-label="게임 방법 닫기">×</button></div><h2 id="rules-title">다섯 개의 주사위로<br>최고의 한 판을.</h2><ol class="rules-steps"><li>한 턴에 주사위 5개를 <strong>최대 3번</strong> 굴릴 수 있어요.</li><li>남기고 싶은 주사위를 눌러 <strong>보관</strong>하세요. 다시 누르면 해제됩니다.</li><li>점수표에서 빈 항목 하나를 고르고 <strong>점수 기록하기</strong>를 누르세요. 세 번을 다 굴리지 않아도 기록할 수 있어요.</li><li>조건을 만족하지 않는 항목은 <strong>0점</strong>으로 기록해요. 각 항목은 한 번만 쓸 수 있습니다.</li><li><strong>13개 항목</strong>을 모두 채우면 끝! 상단 합계가 63점 이상이면 35점 보너스를 받아요.</li></ol><div class="rule-note"><strong>이번 게임의 규칙</strong><p>풀하우스 25점 · 스몰 스트레이트 30점 · 라지 스트레이트 40점 · 요트 50점. 같은 눈 5개는 풀하우스로 인정하지 않습니다. 추가 요트 보너스와 조커 규칙은 적용하지 않습니다.</p></div><button class="primary-button" data-close="rules-dialog">좋아요, 해볼게요 ${arrow}</button></dialog>
   <dialog id="restart-dialog" aria-labelledby="restart-title"><div class="dialog-top"><span class="eyebrow">A FRESH START</span><button class="close-button" data-close="restart-dialog" aria-label="새 게임 취소">×</button></div><h2 id="restart-title">새로운 한 판을 시작할까요?</h2><p>진행 중인 점수는 사라집니다.<br>완료한 게임의 최고 기록은 유지돼요.</p><div class="dialog-actions"><button class="secondary-button" data-close="restart-dialog">계속 플레이</button><button class="primary-button" id="restart-confirm">새로 시작</button></div></dialog>
   <dialog id="result-dialog" aria-labelledby="result-title"><div class="dialog-top"><span class="eyebrow">ALL THIRTEEN. WELL PLAYED.</span><button class="close-button" data-close="result-dialog" aria-label="결과 닫고 점수표 보기">×</button></div><div class="result-icon">${cup}</div><h2 id="result-title">멋진 한 판이었어요.</h2><p id="result-message">13번의 선택이 만든 오늘의 기록.</p><div class="result-score"><strong id="result-score">0</strong><span>점</span></div><div class="result-details"><span>상단 점수<strong id="result-upper">0</strong></span><span>보너스<strong id="result-bonus">0</strong></span><span>최고 기록<strong id="result-best">0</strong></span></div><p class="local-note" id="storage-note">최고 기록은 이 브라우저에 저장돼요.</p><button class="primary-button" id="play-again">한 판 더 하기 ${arrow}</button><button class="result-back" data-close="result-dialog">내 점수표 돌아보기</button></dialog>
@@ -71,6 +72,18 @@ let animationEnd: ReturnType<typeof setTimeout> | undefined
 let animationFrame: ReturnType<typeof setInterval> | undefined
 let lastMatch: MatchSnapshot | null = null
 let shownResultCode = ''
+// 대전 결과 창의 랭킹 칸: 포털 UI SDK(mountLeaderboard)가 그린다.
+// 점수는 서버가 직접 저장하므로, 판이 끝나면 한 번 그리고 저장 완료(rankingStatus 'saved')를 받으면 한 번 더 불러 방금 기록을 보여 준다.
+let leaderboard: LeaderboardView | null = null
+let leaderboardFor = ''
+function showLeaderboard(match: MatchSnapshot) {
+  const key = `${match.code}:${match.rankingStatus === 'saved' ? 'saved' : ''}`
+  if (leaderboardFor === key || !network?.sdk || !network.ui) return
+  leaderboardFor = key
+  leaderboard ??= network.ui.mountLeaderboard($('match-leaderboard'), network.sdk, { limit: 5, accent: '#284f38', background: '#faf9f2' })
+  leaderboard.show()
+  void leaderboard.load()
+}
 const holds = createHoldSelection({
   read: () => ({ key: `${network?.snapshot?.code}:${network?.snapshot?.turnUserId}:${network?.snapshot?.rolls}`, held: state.held, canSelect: !!network?.isMyTurn && state.rolls > 0, canSend: !!network?.canAct }),
   send: (index, held) => network!.command('hold', {index, held}),
@@ -184,6 +197,7 @@ function showMatchResult(match: MatchSnapshot) {
     return `<li class="${!p.forfeited && p.total === best ? 'winner' : ''}"><span class="result-rank">${rank}</span><span class="result-player">${escapeText(p.displayName)}${p.userId === network?.userId ? '<small>나</small>' : ''}${p.forfeited ? '<small>기권</small>' : ''}</span><strong>${p.total}<small>점</small></strong></li>`
   }).join('')
   $('match-result-ranking').textContent = match.rankingStatus === 'saved' ? '완주 기록을 랭킹에 저장했어요.' : match.rankingStatus === 'pending' ? '완주 기록을 저장하고 있어요.' : '완주한 기록만 랭킹에 반영돼요.'
+  showLeaderboard(match)
   if (shownResultCode !== match.code) {
     shownResultCode = match.code
     document.querySelectorAll<HTMLDialogElement>('dialog[open]').forEach(dialog => dialog.close())
@@ -255,7 +269,7 @@ network = setupMultiplayer(render, (match, userId) => {
   const rolled = lastMatch?.code === match.code && lastMatch.phase === 'playing' && match.phase === 'playing' && lastMatch.turnUserId === match.turnUserId && match.rolls > lastMatch.rolls
   const changedTurn = lastMatch?.turnUserId !== match.turnUserId || lastMatch?.phase !== match.phase || lastMatch?.code !== match.code
   if (changedTurn) { stopRolling(); holds.clear() }
-  if (match.phase !== 'finished') { shownResultCode = ''; $<HTMLDialogElement>('match-result-dialog').close() }
+  if (match.phase !== 'finished') { shownResultCode = ''; leaderboardFor = ''; leaderboard?.hide(); $<HTMLDialogElement>('match-result-dialog').close() }
   if (rolled) animateRoll()
   lastMatch = match
   selected = null
